@@ -1,5 +1,10 @@
 --!strict
--- Superman Liquid Glass Flight v3 - Multi-Pose, Rich Visuals, Dynamic Island & Smooth Menu
+-- Superman Liquid Glass V4 | Double-Jump Flight | Interactive Glass Island | Cape & Aura | Multi-Pose | Anti-Rubberband
+
+local tag = "_GLASS_FLIGHT_V4_CLEANUP"
+if getgenv and type(getgenv()[tag]) == "function" then
+	pcall(getgenv()[tag])
+end
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -10,204 +15,310 @@ local Debris = game:GetService("Debris")
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 
--- ================= CẤU HÌNH MẶC ĐỊNH (CÂN ĐỐI CHO GAME ANTI KHẮT) =================
+-- ================= CẤU HÌNH =================
 local Config = {
 	Enabled = false,
-	SlowGlide = true,        -- Bay chậm chạp / lướt trọng lực mượt
-	BaseSpeed = 34,          -- Tốc độ chuẩn cân đối trên nhiều game
-	SlowSpeed = 19,          -- Tốc độ khi lướt chậm
-	BoostMultiplier = 1.28,  -- Giữ Shift để tăng tốc nhẹ, tránh nhảy vọt quá gắt
-	MaxSafeSpeed = 52,       -- Giới hạn vận tốc an toàn
-	TurnResponsiveness = 10, -- Độ mượt khi bẻ góc bay
-	AirFX = true,            -- Vệt sáng, hạt gió, luồng vòng khí khi bay
-	AuraLimbsFX = true,      -- Hào quang kính thở nhịp & vệt sáng tay chân
-	LandingFX = true,        -- Sóng xung kích đa tầng & bụi khi đáp
-	SoundFX = true,          -- Âm thanh gió lướt, lướt nhẹ & đáp chạm đất
-	MenuAnim = true,         -- Animation chuyển động mượt cho menu & Dynamic Island
+	CustomSpeed = 48,         -- Tốc độ tùy chỉnh tự do (có thể nhập trực tiếp trên menu)
+	SlowGlide = false,        -- Chế độ lướt chậm mượt
+	BoostMultiplier = 1.45,   -- Giữ Shift để tăng tốc
+	AntiRubberband = true,    -- Giới hạn gia tốc & làm mượt vận tốc để hạn chế server kéo giật về
+	SafeStepCap = 78,         -- Ngưỡng vận tốc ổn định khi bật Anti-Rubberband
+	DoubleJumpFly = true,     -- Nhảy 2 lần nhanh để bật/tắt bay
+	CapeEnabled = true,       -- Áo choàng bay phấp phới chi tiết
+	AuraEnabled = true,       -- Hào quang & vệt sáng dài
+	DiveFX = true,            -- Hiệu ứng & tư thế riêng khi lao xuống
+	LandingFX = true,         -- Sóng xung kích đa tầng khi đáp đất
+	SoundFX = true,           -- Âm thanh gió, lao xuống & chạm đất
 }
 
--- ================= TRẠNG THÁI RUNTIME =================
 local State = {
 	Flying = false,
 	Boosting = false,
 	WasAirborne = false,
 	PeakFallSpeed = 0,
+	LastJumpTap = 0,
 	LastLandingTime = 0,
-	LastSlipstreamTime = 0,
+	LastDiveRingTime = 0,
 	MenuOpen = true,
-	PoseMode = "IDLE",       -- "IDLE" (đứng yên lơ lửng), "MOVE" (bay lao tới), "BOOST" (tăng tốc)
-	Uid = tostring(math.random(100000, 999999)) .. "_" .. tostring(math.random(10, 99)),
+	IslandExpanded = false,
+	PoseMode = "IDLE", -- "IDLE" | "CRUISE" | "DIVE"
+	Uid = tostring(math.random(100000, 999999)),
 }
 
-type JointBackup = {
-	Joint: Motor6D,
+type MotorPose = {
+	Motor: Motor6D,
 	DefaultC0: CFrame,
-	TargetC0: CFrame,
+	HoverC0: CFrame,
+	FlyC0: CFrame,
+	DiveC0: CFrame,
 }
 
-local RigRefs = {
+type CapeSegment = {
+	Part: Part,
+	Motor: Motor6D,
+	BaseC0: CFrame,
+	Phase: number,
+}
+
+local Rig = {
 	Character = nil :: Model?,
 	Humanoid = nil :: Humanoid?,
 	RootPart = nil :: BasePart?,
-	Attachment = nil :: Attachment?,
-	LinearVel = nil :: LinearVelocity?,
-	AlignOri = nil :: AlignOrientation?,
-	FlightTrack = nil :: AnimationTrack?,
-	LandingTrack = nil :: AnimationTrack?,
-	Trail0 = nil :: Attachment?,
-	Trail1 = nil :: Attachment?,
-	Trail = nil :: Trail?,
+	BodyVel = nil :: BodyVelocity?,
+	BodyGyro = nil :: BodyGyro?,
+	AntiGrav = nil :: VectorForce?,
+	RootAtt = nil :: Attachment?,
+	Motors = {} :: { MotorPose },
+	CapeFolder = nil :: Folder?,
+	CapeSegments = {} :: { CapeSegment },
+	AuraHighlight = nil :: Highlight?,
+	LongTrails = {} :: { Trail },
+	ExtraAtts = {} :: { Attachment },
 	AirEmitter = nil :: ParticleEmitter?,
-	AuraBox = nil :: SelectionBox?,
-	LimbTrails = {} :: { Trail },
-	LimbAttachments = {} :: { Attachment },
-	PoseJoints = {} :: { JointBackup },
+	DiveEmitter = nil :: ParticleEmitter?,
 	WindSound = nil :: Sound?,
-	HoverSound = nil :: Sound?,
+	DiveSound = nil :: Sound?,
 	LandSound = nil :: Sound?,
-	Connections = {} :: { RBXScriptConnection },
+	Conns = {} :: { RBXScriptConnection },
 }
 
--- ================= GIAO DIỆN LIQUID GLASS + DYNAMIC ISLAND CÓ ANIMATION =================
-local function createGlassUI()
-	local oldGui = player:FindFirstChildOfClass("PlayerGui") and player.PlayerGui:FindFirstChild("LiquidFlightGui_V3")
-	if oldGui then
-		oldGui:Destroy()
+local GlobalConns: { RBXScriptConnection } = {}
+
+-- ================= DỌN DẸP SẠCH SẼ =================
+local function clearRig()
+	for _, c in ipairs(Rig.Conns) do
+		c:Disconnect()
+	end
+	table.clear(Rig.Conns)
+
+	for _, m in ipairs(Rig.Motors) do
+		if m.Motor and m.Motor.Parent then
+			m.Motor.C0 = m.DefaultC0
+		end
+	end
+	table.clear(Rig.Motors)
+	table.clear(Rig.CapeSegments)
+	table.clear(Rig.LongTrails)
+
+	for _, a in ipairs(Rig.ExtraAtts) do
+		if a and a.Parent then
+			a:Destroy()
+		end
+	end
+	table.clear(Rig.ExtraAtts)
+
+	for _, obj in ipairs({
+		Rig.BodyVel,
+		Rig.BodyGyro,
+		Rig.AntiGrav,
+		Rig.RootAtt,
+		Rig.CapeFolder,
+		Rig.AuraHighlight,
+		Rig.AirEmitter,
+		Rig.DiveEmitter,
+		Rig.WindSound,
+		Rig.DiveSound,
+		Rig.LandSound,
+	}) do
+		if obj and obj.Parent then
+			obj:Destroy()
+		end
 	end
 
-	local screenGui = Instance.new("ScreenGui")
-	screenGui.Name = "LiquidFlightGui_V3"
-	screenGui.ResetOnSpawn = false
-	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	screenGui.Parent = player:WaitForChild("PlayerGui")
+	Rig.BodyVel = nil
+	Rig.BodyGyro = nil
+	Rig.AntiGrav = nil
+	Rig.RootAtt = nil
+	Rig.CapeFolder = nil
+	Rig.AuraHighlight = nil
+	Rig.AirEmitter = nil
+	Rig.DiveEmitter = nil
+	Rig.WindSound = nil
+	Rig.DiveSound = nil
+	Rig.LandSound = nil
+	Rig.RootPart = nil
+	Rig.Humanoid = nil
+	Rig.Character = nil
+	State.Flying = false
+end
 
-	local function styleGlass(frame: GuiObject, radius: number, strokeAlpha: number, g1: number, g2: number)
+if getgenv then
+	getgenv()[tag] = function()
+		for _, c in ipairs(GlobalConns) do
+			c:Disconnect()
+		end
+		table.clear(GlobalConns)
+		clearRig()
+		local pg = player:FindFirstChildOfClass("PlayerGui")
+		if pg then
+			local g = pg:FindFirstChild("LiquidFlightGui_V4")
+			if g then
+				g:Destroy()
+			end
+		end
+	end
+end
+
+-- ================= GIAO DIỆN LIQUID GLASS & INTERACTIVE GLASS ISLAND =================
+local function buildGlassUI()
+	local pg = player:WaitForChild("PlayerGui")
+	local old = pg:FindFirstChild("LiquidFlightGui_V4")
+	if old then
+		old:Destroy()
+	end
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "LiquidFlightGui_V4"
+	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = pg
+
+	local function applyLiquidGlass(obj: GuiObject, radius: number, strokeAlpha: number, gTop: number, gBot: number)
 		local corner = Instance.new("UICorner")
 		corner.CornerRadius = UDim.new(0, radius)
-		corner.Parent = frame
+		corner.Parent = obj
 
 		local stroke = Instance.new("UIStroke")
-		stroke.Thickness = 1.25
+		stroke.Thickness = 1.3
 		stroke.Color = Color3.fromRGB(255, 255, 255)
 		stroke.Transparency = strokeAlpha
 		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		stroke.Parent = frame
+		stroke.Parent = obj
 
 		local grad = Instance.new("UIGradient")
 		grad.Rotation = 135
 		grad.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(175, 225, 255)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(130, 175, 255)),
+			ColorSequenceKeypoint.new(0.45, Color3.fromRGB(180, 228, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(130, 178, 255)),
 		})
 		grad.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, g1),
-			NumberSequenceKeypoint.new(0.5, g2),
-			NumberSequenceKeypoint.new(1, math.clamp(g1 + 0.08, 0, 1)),
+			NumberSequenceKeypoint.new(0, gTop),
+			NumberSequenceKeypoint.new(0.5, (gTop + gBot) * 0.5),
+			NumberSequenceKeypoint.new(1, gBot),
 		})
-		grad.Parent = frame
+		grad.Parent = obj
 	end
 
-	-- ---- 1. DYNAMIC ISLAND VỚI HIỆU ỨNG NỞ / CO MƯỢT ----
-	local island = Instance.new("Frame")
-	island.Name = "DynamicIsland"
-	island.AnchorPoint = Vector2.new(0.5, 0)
-	island.Position = UDim2.new(0.5, 0, 0, 14)
-	island.Size = UDim2.new(0, 248, 0, 38)
-	island.BackgroundColor3 = Color3.fromRGB(15, 22, 36)
-	island.BackgroundTransparency = 0.25
-	island.BorderSizePixel = 0
-	island.Parent = screenGui
-	styleGlass(island, 19, 0.42, 0.70, 0.86)
+	-- ---- 1. GLASS ISLAND TƯƠNG TÁC (ẤN ĐỂ MỞ TO / THU NHỎ & BẬT TẮT BAY) ----
+	local islandBtn = Instance.new("TextButton")
+	islandBtn.Name = "GlassIsland"
+	islandBtn.AnchorPoint = Vector2.new(0.5, 0)
+	islandBtn.Position = UDim2.new(0.5, 0, 0, 12)
+	islandBtn.Size = UDim2.new(0, 232, 0, 38)
+	islandBtn.BackgroundColor3 = Color3.fromRGB(14, 21, 35)
+	islandBtn.BackgroundTransparency = 0.22
+	islandBtn.BorderSizePixel = 0
+	islandBtn.Text = ""
+	islandBtn.AutoButtonColor = false
+	islandBtn.ClipsDescendants = true
+	islandBtn.Parent = gui
+	applyLiquidGlass(islandBtn, 20, 0.36, 0.66, 0.85)
 
-	local dot = Instance.new("Frame")
-	dot.Size = UDim2.new(0, 10, 0, 10)
-	dot.Position = UDim2.new(0, 14, 0.5, -5)
-	dot.BackgroundColor3 = Color3.fromRGB(120, 225, 255)
-	dot.BorderSizePixel = 0
-	dot.Parent = island
-	Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+	local statusDot = Instance.new("Frame")
+	statusDot.Size = UDim2.new(0, 10, 0, 10)
+	statusDot.Position = UDim2.new(0, 14, 0, 14)
+	statusDot.BackgroundColor3 = Color3.fromRGB(120, 225, 255)
+	statusDot.BorderSizePixel = 0
+	statusDot.Parent = islandBtn
+	Instance.new("UICorner", statusDot).CornerRadius = UDim.new(1, 0)
 
-	local islandTitle = Instance.new("TextLabel")
-	islandTitle.BackgroundTransparency = 1
-	islandTitle.Position = UDim2.new(0, 32, 0, 0)
-	islandTitle.Size = UDim2.new(1, -44, 1, 0)
-	islandTitle.Font = Enum.Font.GothamBold
-	islandTitle.TextSize = 12
-	islandTitle.TextColor3 = Color3.fromRGB(246, 251, 255)
-	islandTitle.TextXAlignment = Enum.TextXAlignment.Left
-	islandTitle.Text = "GLASS FLIGHT  •  STANDBY"
-	islandTitle.Parent = island
+	local islandMainText = Instance.new("TextLabel")
+	islandMainText.BackgroundTransparency = 1
+	islandMainText.Position = UDim2.new(0, 32, 0, 0)
+	islandMainText.Size = UDim2.new(1, -78, 0, 38)
+	islandMainText.Font = Enum.Font.GothamBold
+	islandMainText.TextSize = 12
+	islandMainText.TextColor3 = Color3.fromRGB(246, 251, 255)
+	islandMainText.TextXAlignment = Enum.TextXAlignment.Left
+	islandMainText.Text = "SUPERMAN  •  TẮT"
+	islandMainText.Parent = islandBtn
 
-	local lastIslandText = ""
-	local function pulseIsland(text: string, targetWidth: number, accentColor: Color3)
-		if text == lastIslandText then
-			return
-		end
-		lastIslandText = text
-		islandTitle.Text = text
-		dot.BackgroundColor3 = accentColor
-		if Config.MenuAnim then
-			TweenService:Create(island, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-				Size = UDim2.new(0, targetWidth, 0, 40),
-			}):Play()
-			task.delay(0.16, function()
-				if island.Parent then
-					TweenService:Create(island, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-						Size = UDim2.new(0, targetWidth - 4, 0, 38),
-					}):Play()
-				end
-			end)
-		else
-			island.Size = UDim2.new(0, targetWidth - 4, 0, 38)
-		end
+	local expandPill = Instance.new("TextButton")
+	expandPill.Position = UDim2.new(1, -38, 0, 8)
+	expandPill.Size = UDim2.new(0, 28, 0, 22)
+	expandPill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	expandPill.BackgroundTransparency = 0.8
+	expandPill.BorderSizePixel = 0
+	expandPill.Font = Enum.Font.GothamBold
+	expandPill.TextSize = 12
+	expandPill.TextColor3 = Color3.fromRGB(255, 255, 255)
+	expandPill.Text = "⤢"
+	expandPill.Parent = islandBtn
+	Instance.new("UICorner", expandPill).CornerRadius = UDim.new(1, 0)
+
+	local islandSubText = Instance.new("TextLabel")
+	islandSubText.BackgroundTransparency = 1
+	islandSubText.Position = UDim2.new(0, 16, 0, 38)
+	islandSubText.Size = UDim2.new(1, -32, 0, 34)
+	islandSubText.Font = Enum.Font.GothamMedium
+	islandSubText.TextSize = 11
+	islandSubText.TextColor3 = Color3.fromRGB(195, 232, 255)
+	islandSubText.TextXAlignment = Enum.TextXAlignment.Left
+	islandSubText.Text = "Chạm Island hoặc nhảy 2 lần (Space x2) để bay"
+	islandSubText.Parent = islandBtn
+
+	local function updateIslandVisual(label: string, accent: Color3)
+		islandMainText.Text = label
+		statusDot.BackgroundColor3 = accent
+		local w = State.IslandExpanded and 318 or 244
+		local h = State.IslandExpanded and 78 or 38
+		TweenService:Create(islandBtn, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+			Size = UDim2.new(0, w, 0, h),
+		}):Play()
 	end
 
-	-- ---- 2. NÚT BẬT / TẮT KÉO THẢ MƯỢT MÀ ----
+	expandPill.MouseButton1Click:Connect(function()
+		State.IslandExpanded = not State.IslandExpanded
+		expandPill.Text = State.IslandExpanded and "⤡" or "⤢"
+		updateIslandVisual(islandMainText.Text, statusDot.BackgroundColor3)
+	end)
+
+	-- ---- 2. NÚT BẬT / TẮT KÉO THẢ MƯỢT ----
 	local toggleBtn = Instance.new("TextButton")
-	toggleBtn.Name = "GlassToggleBtn"
-	toggleBtn.Position = UDim2.new(0, 22, 0.44, 0)
-	toggleBtn.Size = UDim2.new(0, 144, 0, 44)
-	toggleBtn.BackgroundColor3 = Color3.fromRGB(22, 33, 52)
-	toggleBtn.BackgroundTransparency = 0.24
+	toggleBtn.Name = "GlassToggle"
+	toggleBtn.Position = UDim2.new(0, 20, 0.38, 0)
+	toggleBtn.Size = UDim2.new(0, 148, 0, 44)
+	toggleBtn.BackgroundColor3 = Color3.fromRGB(20, 31, 50)
+	toggleBtn.BackgroundTransparency = 0.22
 	toggleBtn.BorderSizePixel = 0
 	toggleBtn.Font = Enum.Font.GothamBold
 	toggleBtn.TextSize = 13
 	toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	toggleBtn.Text = "⚡ BAY: TẮT"
 	toggleBtn.AutoButtonColor = false
-	toggleBtn.Parent = screenGui
-	styleGlass(toggleBtn, 22, 0.34, 0.62, 0.84)
+	toggleBtn.Parent = gui
+	applyLiquidGlass(toggleBtn, 22, 0.34, 0.62, 0.84)
 
-	-- ---- 3. BẢNG ĐIỀU KHIỂN LIQUID GLASS CÓ ANIMATION ----
-	local panelExpandedHeight = 326
+	-- ---- 3. MENU LIQUID GLASS ĐÓNG/MỞ MƯỢT & TÙY CHỈNH TỐC ĐỘ ----
+	local fullHeight = 368
 	local panel = Instance.new("Frame")
 	panel.Name = "GlassPanel"
-	panel.Position = UDim2.new(0, 22, 0.44, 54)
-	panel.Size = UDim2.new(0, 264, 0, panelExpandedHeight)
-	panel.BackgroundColor3 = Color3.fromRGB(16, 24, 40)
-	panel.BackgroundTransparency = 0.22
+	panel.Position = UDim2.new(0, 20, 0.38, 54)
+	panel.Size = UDim2.new(0, 272, 0, fullHeight)
+	panel.BackgroundColor3 = Color3.fromRGB(15, 23, 39)
+	panel.BackgroundTransparency = 0.20
 	panel.BorderSizePixel = 0
 	panel.ClipsDescendants = true
-	panel.Parent = screenGui
-	styleGlass(panel, 20, 0.36, 0.60, 0.85)
+	panel.Parent = gui
+	applyLiquidGlass(panel, 20, 0.35, 0.58, 0.84)
 
 	local header = Instance.new("TextLabel")
 	header.BackgroundTransparency = 1
 	header.Position = UDim2.new(0, 14, 0, 10)
-	header.Size = UDim2.new(1, -66, 0, 22)
+	header.Size = UDim2.new(1, -64, 0, 22)
 	header.Font = Enum.Font.GothamBold
 	header.TextSize = 12.5
-	header.TextColor3 = Color3.fromRGB(238, 248, 255)
+	header.TextColor3 = Color3.fromRGB(240, 249, 255)
 	header.TextXAlignment = Enum.TextXAlignment.Left
-	header.Text = "SUPERMAN GLASS V3"
+	header.Text = "SUPERMAN GLASS V4"
 	header.Parent = panel
 
 	local collapseBtn = Instance.new("TextButton")
 	collapseBtn.Position = UDim2.new(1, -40, 0, 9)
 	collapseBtn.Size = UDim2.new(0, 28, 0, 24)
 	collapseBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	collapseBtn.BackgroundTransparency = 0.82
+	collapseBtn.BackgroundTransparency = 0.8
 	collapseBtn.BorderSizePixel = 0
 	collapseBtn.Font = Enum.Font.GothamBold
 	collapseBtn.TextSize = 14
@@ -216,26 +327,15 @@ local function createGlassUI()
 	collapseBtn.Parent = panel
 	Instance.new("UICorner", collapseBtn).CornerRadius = UDim.new(0, 8)
 
-	local function setAuraAndLimbsEnabled(active: boolean)
-		if RigRefs.AuraBox then
-			RigRefs.AuraBox.Visible = active
-		end
-		for _, tr in ipairs(RigRefs.LimbTrails) do
-			if tr and tr.Parent then
-				tr.Enabled = active
-			end
-		end
-	end
-
-	local function makeSwitchRow(yPos: number, labelText: string, initial: boolean, onToggle: (boolean) -> ())
+	local function addSwitch(y: number, title: string, init: boolean, callback: (boolean) -> ())
 		local row = Instance.new("Frame")
-		row.Position = UDim2.new(0, 12, 0, yPos)
+		row.Position = UDim2.new(0, 12, 0, y)
 		row.Size = UDim2.new(1, -24, 0, 31)
 		row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 		row.BackgroundTransparency = 0.88
 		row.BorderSizePixel = 0
 		row.Parent = panel
-		styleGlass(row, 11, 0.65, 0.82, 0.92)
+		applyLiquidGlass(row, 11, 0.65, 0.82, 0.92)
 
 		local lbl = Instance.new("TextLabel")
 		lbl.BackgroundTransparency = 1
@@ -245,68 +345,78 @@ local function createGlassUI()
 		lbl.TextSize = 11
 		lbl.TextColor3 = Color3.fromRGB(240, 248, 255)
 		lbl.TextXAlignment = Enum.TextXAlignment.Left
-		lbl.Text = labelText
+		lbl.Text = title
 		lbl.Parent = row
 
 		local pill = Instance.new("TextButton")
 		pill.Position = UDim2.new(1, -52, 0.5, -10)
 		pill.Size = UDim2.new(0, 42, 0, 20)
-		pill.BackgroundColor3 = initial and Color3.fromRGB(95, 205, 255) or Color3.fromRGB(65, 78, 100)
+		pill.BackgroundColor3 = init and Color3.fromRGB(95, 205, 255) or Color3.fromRGB(65, 78, 100)
 		pill.BackgroundTransparency = 0.2
 		pill.BorderSizePixel = 0
-		pill.Font = Enum.Font.GothamBold
-		pill.TextSize = 10
-		pill.TextColor3 = Color3.fromRGB(255, 255, 255)
-		pill.Text = initial and "ON" or "OFF"
+		pill.Text = ""
 		pill.Parent = row
 		Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
 
 		local knob = Instance.new("Frame")
 		knob.Size = UDim2.new(0, 14, 0, 14)
-		knob.Position = initial and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
+		knob.Position = init and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
 		knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 		knob.BorderSizePixel = 0
 		knob.Parent = pill
 		Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
 
-		local active = initial
+		local state = init
 		pill.MouseButton1Click:Connect(function()
-			active = not active
-			pill.Text = active and "ON" or "OFF"
-			local info = TweenInfo.new(Config.MenuAnim and 0.22 or 0.01, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-			TweenService:Create(pill, info, {
-				BackgroundColor3 = active and Color3.fromRGB(95, 205, 255) or Color3.fromRGB(65, 78, 100),
+			state = not state
+			local ti = TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+			TweenService:Create(pill, ti, {
+				BackgroundColor3 = state and Color3.fromRGB(95, 205, 255) or Color3.fromRGB(65, 78, 100),
 			}):Play()
-			TweenService:Create(knob, info, {
-				Position = active and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7),
+			TweenService:Create(knob, ti, {
+				Position = state and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7),
 			}):Play()
-			onToggle(active)
+			callback(state)
 		end)
 	end
 
-	-- Thanh chỉnh tốc độ an toàn
-	local speedBar = Instance.new("Frame")
-	speedBar.Position = UDim2.new(0, 12, 0, 278)
-	speedBar.Size = UDim2.new(1, -24, 0, 36)
-	speedBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	speedBar.BackgroundTransparency = 0.88
-	speedBar.BorderSizePixel = 0
-	speedBar.Parent = panel
-	styleGlass(speedBar, 11, 0.65, 0.82, 0.92)
+	-- Hàng nhập tốc độ tùy chỉnh + nút tăng giảm
+	local speedRow = Instance.new("Frame")
+	speedRow.Position = UDim2.new(0, 12, 0, 294)
+	speedRow.Size = UDim2.new(1, -24, 0, 62)
+	speedRow.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	speedRow.BackgroundTransparency = 0.88
+	speedRow.BorderSizePixel = 0
+	speedRow.Parent = panel
+	applyLiquidGlass(speedRow, 12, 0.65, 0.82, 0.92)
 
-	local speedLabel = Instance.new("TextLabel")
-	speedLabel.BackgroundTransparency = 1
-	speedLabel.Position = UDim2.new(0, 10, 0, 0)
-	speedLabel.Size = UDim2.new(0.60, 0, 1, 0)
-	speedLabel.Font = Enum.Font.GothamMedium
-	speedLabel.TextSize = 11
-	speedLabel.TextColor3 = Color3.fromRGB(235, 245, 255)
-	speedLabel.TextXAlignment = Enum.TextXAlignment.Left
-	speedLabel.Text = "Tốc độ: " .. tostring(Config.BaseSpeed)
-	speedLabel.Parent = speedBar
+	local speedTitle = Instance.new("TextLabel")
+	speedTitle.BackgroundTransparency = 1
+	speedTitle.Position = UDim2.new(0, 10, 0, 4)
+	speedTitle.Size = UDim2.new(0.55, 0, 0, 24)
+	speedTitle.Font = Enum.Font.GothamMedium
+	speedTitle.TextSize = 11
+	speedTitle.TextColor3 = Color3.fromRGB(235, 246, 255)
+	speedTitle.TextXAlignment = Enum.TextXAlignment.Left
+	speedTitle.Text = "Tốc độ bay tùy chỉnh:"
+	speedTitle.Parent = speedRow
+
+	local speedBox = Instance.new("TextBox")
+	speedBox.Position = UDim2.new(1, -116, 0, 4)
+	speedBox.Size = UDim2.new(0, 46, 0, 24)
+	speedBox.BackgroundColor3 = Color3.fromRGB(16, 26, 44)
+	speedBox.BackgroundTransparency = 0.25
+	speedBox.BorderSizePixel = 0
+	speedBox.Font = Enum.Font.GothamBold
+	speedBox.TextSize = 11.5
+	speedBox.TextColor3 = Color3.fromRGB(145, 232, 255)
+	speedBox.Text = tostring(Config.CustomSpeed)
+	speedBox.ClearTextOnFocus = false
+	speedBox.Parent = speedRow
+	Instance.new("UICorner", speedBox).CornerRadius = UDim.new(0, 7)
 
 	local minusBtn = Instance.new("TextButton")
-	minusBtn.Position = UDim2.new(1, -64, 0.5, -12)
+	minusBtn.Position = UDim2.new(1, -64, 0, 4)
 	minusBtn.Size = UDim2.new(0, 26, 0, 24)
 	minusBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	minusBtn.BackgroundTransparency = 0.78
@@ -315,11 +425,11 @@ local function createGlassUI()
 	minusBtn.TextSize = 14
 	minusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	minusBtn.Text = "-"
-	minusBtn.Parent = speedBar
+	minusBtn.Parent = speedRow
 	Instance.new("UICorner", minusBtn).CornerRadius = UDim.new(0, 7)
 
 	local plusBtn = Instance.new("TextButton")
-	plusBtn.Position = UDim2.new(1, -33, 0.5, -12)
+	plusBtn.Position = UDim2.new(1, -33, 0, 4)
 	plusBtn.Size = UDim2.new(0, 26, 0, 24)
 	plusBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	plusBtn.BackgroundTransparency = 0.78
@@ -328,80 +438,117 @@ local function createGlassUI()
 	plusBtn.TextSize = 14
 	plusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	plusBtn.Text = "+"
-	plusBtn.Parent = speedBar
+	plusBtn.Parent = speedRow
 	Instance.new("UICorner", plusBtn).CornerRadius = UDim.new(0, 7)
 
-	local function refreshSpeedText()
-		speedLabel.Text = string.format("Tốc độ: %d%s", Config.BaseSpeed, Config.SlowGlide and " (Slow)" or "")
+	local function applySpeed(val: number)
+		local clamped = math.clamp(math.floor(val + 0.5), 12, 260)
+		Config.CustomSpeed = clamped
+		speedBox.Text = tostring(clamped)
+		islandSubText.Text = string.format("Tốc độ: %d • Anti-Rubberband: %s", clamped, Config.AntiRubberband and "BẬT" or "TẮT")
 	end
 
+	speedBox.FocusLost:Connect(function()
+		local n = tonumber(speedBox.Text)
+		if n then
+			applySpeed(n)
+		else
+			speedBox.Text = tostring(Config.CustomSpeed)
+		end
+	end)
+
 	minusBtn.MouseButton1Click:Connect(function()
-		Config.BaseSpeed = math.max(16, Config.BaseSpeed - 4)
-		refreshSpeedText()
+		applySpeed(Config.CustomSpeed - 8)
 	end)
 
 	plusBtn.MouseButton1Click:Connect(function()
-		Config.BaseSpeed = math.min(Config.MaxSafeSpeed, Config.BaseSpeed + 4)
-		refreshSpeedText()
+		applySpeed(Config.CustomSpeed + 8)
 	end)
 
-	makeSwitchRow(40, "Bay chậm chạp (Slow Glide)", Config.SlowGlide, function(val)
-		Config.SlowGlide = val
-		refreshSpeedText()
-		pulseIsland(val and "SLOW GLIDE  •  SMOOTH" or "CRUISE  •  BALANCED", 252, Color3.fromRGB(130, 235, 255))
+	-- Các nút preset tốc độ nhanh
+	local presets = {
+		{ label = "Chậm 24", val = 24, x = 8 },
+		{ label = "Chuẩn 48", val = 48, x = 88 },
+		{ label = "Nhanh 95", val = 95, x = 168 },
+	}
+	for _, p in ipairs(presets) do
+		local b = Instance.new("TextButton")
+		b.Position = UDim2.new(0, p.x, 0, 34)
+		b.Size = UDim2.new(0, 72, 0, 22)
+		b.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		b.BackgroundTransparency = 0.82
+		b.BorderSizePixel = 0
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 10.5
+		b.TextColor3 = Color3.fromRGB(235, 248, 255)
+		b.Text = p.label
+		b.Parent = speedRow
+		Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+		b.MouseButton1Click:Connect(function()
+			applySpeed(p.val)
+		end)
+	end
+
+	addSwitch(40, "Anti giật ngược (Anti-Rubberband)", Config.AntiRubberband, function(v)
+		Config.AntiRubberband = v
+		applySpeed(Config.CustomSpeed)
 	end)
 
-	makeSwitchRow(76, "Hiệu ứng trên không (Air FX)", Config.AirFX, function(val)
-		Config.AirFX = val
-		if RigRefs.Trail then
-			RigRefs.Trail.Enabled = val and State.Flying
+	addSwitch(76, "Nhảy 2 lần tự bay (Space x2)", Config.DoubleJumpFly, function(v)
+		Config.DoubleJumpFly = v
+	end)
+
+	addSwitch(112, "Áo choàng bay chi tiết (Cape)", Config.CapeEnabled, function(v)
+		Config.CapeEnabled = v
+		for _, seg in ipairs(Rig.CapeSegments) do
+			seg.Part.Transparency = v and 0.08 or 1
 		end
-		if RigRefs.AirEmitter then
-			RigRefs.AirEmitter.Enabled = val and State.Flying
+	end)
+
+	addSwitch(148, "Hào quang & vệt sáng dài (Aura)", Config.AuraEnabled, function(v)
+		Config.AuraEnabled = v
+		if Rig.AuraHighlight then
+			Rig.AuraHighlight.Enabled = v and State.Flying
+		end
+		for _, tr in ipairs(Rig.LongTrails) do
+			if tr and tr.Parent then
+				tr.Enabled = v and State.Flying
+			end
 		end
 	end)
 
-	makeSwitchRow(112, "Hào quang & tay chân (Aura FX)", Config.AuraLimbsFX, function(val)
-		Config.AuraLimbsFX = val
-		setAuraAndLimbsEnabled(val and State.Flying)
+	addSwitch(184, "Lao xuống & sóng đáp (Dive/Land)", Config.DiveFX, function(v)
+		Config.DiveFX = v
+		Config.LandingFX = v
 	end)
 
-	makeSwitchRow(148, "Chạm đất đa tầng (Landing FX)", Config.LandingFX, function(val)
-		Config.LandingFX = val
+	addSwitch(220, "Bay lướt chậm (Slow Glide)", Config.SlowGlide, function(v)
+		Config.SlowGlide = v
 	end)
 
-	makeSwitchRow(184, "Âm thanh gió & đáp (Sound FX)", Config.SoundFX, function(val)
-		Config.SoundFX = val
-		if not val then
-			if RigRefs.WindSound then RigRefs.WindSound.Volume = 0 end
-			if RigRefs.HoverSound then RigRefs.HoverSound.Volume = 0 end
+	addSwitch(256, "Âm thanh gió, lao & đáp (Sound)", Config.SoundFX, function(v)
+		Config.SoundFX = v
+		if not v then
+			if Rig.WindSound then Rig.WindSound.Volume = 0 end
+			if Rig.DiveSound then Rig.DiveSound.Volume = 0 end
 		end
 	end)
 
-	makeSwitchRow(220, "Menu Animation mượt", Config.MenuAnim, function(val)
-		Config.MenuAnim = val
-	end)
-
-	-- Kéo thả mượt mà cho nút bật tắt
+	-- Kéo thả mượt nút bật tắt
 	local dragging = false
 	local dragInput: InputObject? = nil
 	local dragStart = Vector2.zero
 	local startPos = toggleBtn.Position
 
-	local function syncPanelPosition()
-		local target = UDim2.new(
-			toggleBtn.Position.X.Scale,
-			toggleBtn.Position.X.Offset,
-			toggleBtn.Position.Y.Scale,
-			toggleBtn.Position.Y.Offset + toggleBtn.Size.Y.Offset + 10
-		)
-		if Config.MenuAnim then
-			TweenService:Create(panel, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-				Position = target,
-			}):Play()
-		else
-			panel.Position = target
-		end
+	local function syncPanelPos()
+		TweenService:Create(panel, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = UDim2.new(
+				toggleBtn.Position.X.Scale,
+				toggleBtn.Position.X.Offset,
+				toggleBtn.Position.Y.Scale,
+				toggleBtn.Position.Y.Offset + toggleBtn.Size.Y.Offset + 10
+			),
+		}):Play()
 	end
 
 	toggleBtn.InputBegan:Connect(function(input)
@@ -423,7 +570,7 @@ local function createGlassUI()
 		end
 	end)
 
-	UserInputService.InputChanged:Connect(function(input)
+	table.insert(GlobalConns, UserInputService.InputChanged:Connect(function(input)
 		if dragging and input == dragInput then
 			local delta = input.Position - dragStart
 			toggleBtn.Position = UDim2.new(
@@ -432,22 +579,21 @@ local function createGlassUI()
 				startPos.Y.Scale,
 				startPos.Y.Offset + delta.Y
 			)
-			syncPanelPosition()
+			syncPanelPos()
 		end
-	end)
+	end))
 
 	local function setFlightEnabled(enabled: boolean)
 		Config.Enabled = enabled
-		State.Flying = enabled and (RigRefs.RootPart ~= nil)
 		toggleBtn.Text = enabled and "⚡ BAY: BẬT" or "⚡ BAY: TẮT"
-		TweenService:Create(toggleBtn, TweenInfo.new(Config.MenuAnim and 0.25 or 0.01, Enum.EasingStyle.Quint), {
-			BackgroundColor3 = enabled and Color3.fromRGB(32, 124, 184) or Color3.fromRGB(22, 33, 52),
+		TweenService:Create(toggleBtn, TweenInfo.new(0.24, Enum.EasingStyle.Quint), {
+			BackgroundColor3 = enabled and Color3.fromRGB(30, 126, 188) or Color3.fromRGB(20, 31, 50),
 		}):Play()
 
 		if enabled then
-			pulseIsland(Config.SlowGlide and "SUPERMAN  •  SLOW GLIDE" or "SUPERMAN  •  FLIGHT ON", 258, Color3.fromRGB(115, 255, 195))
+			updateIslandVisual("SUPERMAN  •  ĐANG BAY", Color3.fromRGB(115, 255, 195))
 		else
-			pulseIsland("GLASS FLIGHT  •  STANDBY", 248, Color3.fromRGB(120, 225, 255))
+			updateIslandVisual("SUPERMAN  •  TẮT", Color3.fromRGB(120, 225, 255))
 		end
 	end
 
@@ -455,305 +601,282 @@ local function createGlassUI()
 		setFlightEnabled(not Config.Enabled)
 	end)
 
-	local function setMenuVisible(open: boolean)
-		State.MenuOpen = open
-		collapseBtn.Text = open and "—" or "+"
-		local goalSize = open and UDim2.new(0, 264, 0, panelExpandedHeight) or UDim2.new(0, 264, 0, 40)
-		if Config.MenuAnim then
-			TweenService:Create(panel, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-				Size = goalSize,
-			}):Play()
-		else
-			panel.Size = goalSize
-		end
-	end
-
-	collapseBtn.MouseButton1Click:Connect(function()
-		setMenuVisible(not State.MenuOpen)
+	islandBtn.MouseButton1Click:Connect(function()
+		setFlightEnabled(not Config.Enabled)
 	end)
 
-	UserInputService.InputBegan:Connect(function(input, processed)
+	local function toggleMenuOpen()
+		State.MenuOpen = not State.MenuOpen
+		collapseBtn.Text = State.MenuOpen and "—" or "+"
+		TweenService:Create(panel, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+			Size = State.MenuOpen and UDim2.new(0, 272, 0, fullHeight) or UDim2.new(0, 272, 0, 40),
+		}):Play()
+	end
+
+	collapseBtn.MouseButton1Click:Connect(toggleMenuOpen)
+
+	table.insert(GlobalConns, UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.RightShift then
-			setMenuVisible(not State.MenuOpen)
+			toggleMenuOpen()
 		end
-	end)
+	end))
 
 	return {
-		pulseIsland = pulseIsland,
 		setFlightEnabled = setFlightEnabled,
-		setAuraAndLimbsEnabled = setAuraAndLimbsEnabled,
+		updateIslandVisual = updateIslandVisual,
 	}
 end
 
-local UI = createGlassUI()
+local UI = buildGlassUI()
 
--- ================= TƯ THẾ ĐỨNG YÊN LƠ LỬNG, BAY THẲNG & DÁNG CHUYỂN ĐỘNG =================
-local function collectPoseJoints(character: Model, rootPart: BasePart): { JointBackup }
-	local joints: { JointBackup } = {}
-	local candidates = {
-		Waist = CFrame.Angles(math.rad(14), 0, 0),
-		Neck = CFrame.Angles(math.rad(-10), 0, 0),
-		RootJoint = CFrame.Angles(math.rad(6), 0, 0),
-	}
-
+-- ================= TƯ THẾ ĐỨNG THẲNG TRÊN KHÔNG, BAY NGANG & LAO XUỐNG =================
+local function buildCharacterPoses(character: Model)
+	table.clear(Rig.Motors)
 	for _, desc in ipairs(character:GetDescendants()) do
 		if desc:IsA("Motor6D") then
-			local offset = candidates[desc.Name]
-			if offset then
-				table.insert(joints, {
-					Joint = desc,
-					DefaultC0 = desc.C0,
-					TargetC0 = desc.C0 * offset,
-				})
-			elseif desc.Part0 == rootPart and #joints == 0 then
-				table.insert(joints, {
-					Joint = desc,
-					DefaultC0 = desc.C0,
-					TargetC0 = desc.C0 * CFrame.Angles(math.rad(8), 0, 0),
-				})
+			local name = desc.Name
+			local hoverC0 = desc.C0
+			local flyC0 = desc.C0
+			local diveC0 = desc.C0
+
+			if name == "Right Shoulder" or name == "RightShoulder" then
+				-- Tay phải giơ thẳng về phía trước kiểu Superman
+				hoverC0 = desc.C0 * CFrame.Angles(0, 0, math.rad(12))
+				flyC0 = desc.C0 * CFrame.Angles(math.rad(165), 0, math.rad(-8))
+				diveC0 = desc.C0 * CFrame.Angles(math.rad(175), 0, math.rad(-4))
+			elseif name == "Left Shoulder" or name == "LeftShoulder" then
+				-- Tay trái ép sát hông khi bay ngang, duỗi thẳng khi lao xuống
+				hoverC0 = desc.C0 * CFrame.Angles(0, 0, math.rad(-12))
+				flyC0 = desc.C0 * CFrame.Angles(math.rad(-14), 0, math.rad(10))
+				diveC0 = desc.C0 * CFrame.Angles(math.rad(175), 0, math.rad(4))
+			elseif name == "Neck" then
+				-- Ngẩng đầu nhìn thẳng về phía trước khi nằm ngang
+				hoverC0 = desc.C0 * CFrame.Angles(math.rad(-4), 0, 0)
+				flyC0 = desc.C0 * CFrame.Angles(math.rad(-58), 0, 0)
+				diveC0 = desc.C0 * CFrame.Angles(math.rad(-68), 0, 0)
+			elseif name == "Waist" then
+				hoverC0 = desc.C0 * CFrame.Angles(math.rad(4), 0, 0)
+				flyC0 = desc.C0 * CFrame.Angles(math.rad(14), 0, 0)
+				diveC0 = desc.C0 * CFrame.Angles(math.rad(20), 0, 0)
+			elseif name == "Right Hip" or name == "RightHip" or name == "Left Hip" or name == "LeftHip" then
+				hoverC0 = desc.C0 * CFrame.Angles(math.rad(-4), 0, 0)
+				flyC0 = desc.C0 * CFrame.Angles(math.rad(-8), 0, 0)
+				diveC0 = desc.C0 * CFrame.Angles(math.rad(-12), 0, 0)
 			end
+
+			table.insert(Rig.Motors, {
+				Motor = desc,
+				DefaultC0 = desc.C0,
+				HoverC0 = hoverC0,
+				FlyC0 = flyC0,
+				DiveC0 = diveC0,
+			})
 		end
 	end
-	return joints
 end
 
-local function restorePoseJoints()
-	for _, entry in ipairs(RigRefs.PoseJoints) do
-		if entry.Joint and entry.Joint.Parent then
-			entry.Joint.C0 = entry.DefaultC0
-		end
-	end
-end
-
-local function clearCharacterRig()
-	for _, conn in ipairs(RigRefs.Connections) do
-		conn:Disconnect()
-	end
-	table.clear(RigRefs.Connections)
-
-	restorePoseJoints()
-	table.clear(RigRefs.PoseJoints)
-
-	for _, tr in ipairs(RigRefs.LimbTrails) do
-		if tr and tr.Parent then
-			tr:Destroy()
-		end
-	end
-	table.clear(RigRefs.LimbTrails)
-
-	for _, att in ipairs(RigRefs.LimbAttachments) do
-		if att and att.Parent then
-			att:Destroy()
-		end
-	end
-	table.clear(RigRefs.LimbAttachments)
-
-	for _, inst in ipairs({
-		RigRefs.LinearVel,
-		RigRefs.AlignOri,
-		RigRefs.Attachment,
-		RigRefs.Trail0,
-		RigRefs.Trail1,
-		RigRefs.Trail,
-		RigRefs.AirEmitter,
-		RigRefs.AuraBox,
-		RigRefs.WindSound,
-		RigRefs.HoverSound,
-		RigRefs.LandSound,
-	}) do
-		if inst and inst.Parent then
-			inst:Destroy()
-		end
+-- ================= TẠO ÁO CHOÀNG CHI TIẾT & HÀO QUANG VỆT DÀI =================
+local function buildDetailedCapeAndTrails(character: Model, rootPart: BasePart)
+	local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso") or rootPart
+	if not torso or not torso:IsA("BasePart") then
+		return
 	end
 
-	RigRefs.LinearVel = nil
-	RigRefs.AlignOri = nil
-	RigRefs.Attachment = nil
-	RigRefs.Trail0 = nil
-	RigRefs.Trail1 = nil
-	RigRefs.Trail = nil
-	RigRefs.AirEmitter = nil
-	RigRefs.AuraBox = nil
-	RigRefs.WindSound = nil
-	RigRefs.HoverSound = nil
-	RigRefs.LandSound = nil
-	RigRefs.FlightTrack = nil
-	RigRefs.LandingTrack = nil
-	RigRefs.RootPart = nil
-	RigRefs.Humanoid = nil
-	RigRefs.Character = nil
-	State.Flying = false
-	State.PoseMode = "IDLE"
-end
+	local folder = Instance.new("Folder")
+	folder.Name = "CapeFX_" .. State.Uid
+	folder.Parent = character
+	Rig.CapeFolder = folder
 
-local function attachLimbTrails(character: Model)
-	local limbNames = {
-		"Left Arm", "Right Arm", "Left Leg", "Right Leg",
-		"LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm",
-		"LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg",
-	}
+	local prevPart: BasePart = torso
+	local segmentCount = 5
+	for i = 1, segmentCount do
+		local seg = Instance.new("Part")
+		seg.Name = "CapeSeg_" .. tostring(i) .. "_" .. State.Uid
+		seg.Size = Vector3.new(2.05 + i * 0.14, 0.72, 0.08)
+		seg.Material = Enum.Material.SmoothPlastic
+		seg.Color = if i == segmentCount then Color3.fromRGB(225, 185, 70) else Color3.fromRGB(185, 22, 34)
+		seg.Transparency = Config.CapeEnabled and 0.08 or 1
+		seg.CanCollide = false
+		seg.CanQuery = false
+		seg.CanTouch = false
+		seg.Massless = true
+		seg.Parent = folder
 
-	for _, partName in ipairs(limbNames) do
-		local limb = character:FindFirstChild(partName)
-		if limb and limb:IsA("BasePart") then
-			local a0 = Instance.new("Attachment")
-			a0.Name = "LA0_" .. State.Uid
-			a0.Position = Vector3.new(0, limb.Size.Y * 0.35, 0)
-			a0.Parent = limb
+		local m = Instance.new("Motor6D")
+		m.Name = "CapeMotor_" .. tostring(i)
+		m.Part0 = prevPart
+		m.Part1 = seg
+		local offset = if i == 1
+			then CFrame.new(0, torso.Size.Y * 0.42, torso.Size.Z * 0.5 + 0.08) * CFrame.Angles(math.rad(14), 0, 0)
+			else CFrame.new(0, -0.68, 0.03) * CFrame.Angles(math.rad(5), 0, 0)
+		m.C0 = offset
+		m.Parent = prevPart
 
-			local a1 = Instance.new("Attachment")
-			a1.Name = "LA1_" .. State.Uid
-			a1.Position = Vector3.new(0, -limb.Size.Y * 0.35, 0)
-			a1.Parent = limb
+		table.insert(Rig.CapeSegments, {
+			Part = seg,
+			Motor = m,
+			BaseC0 = offset,
+			Phase = i * 0.75,
+		})
 
-			local trail = Instance.new("Trail")
-			trail.Name = "LT_" .. State.Uid
-			trail.Attachment0 = a0
-			trail.Attachment1 = a1
-			trail.Lifetime = 0.26
-			trail.MinLength = 0.1
-			trail.LightEmission = 0.75
-			trail.Color = ColorSequence.new(Color3.fromRGB(190, 245, 255), Color3.fromRGB(105, 180, 255))
-			trail.Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.28),
+		-- Vệt sáng dài ở mép cuối áo choàng
+		if i == segmentCount then
+			local c0 = Instance.new("Attachment", seg)
+			c0.Position = Vector3.new(-seg.Size.X * 0.48, -0.3, 0)
+			local c1 = Instance.new("Attachment", seg)
+			c1.Position = Vector3.new(seg.Size.X * 0.48, -0.3, 0)
+
+			local capeTrail = Instance.new("Trail")
+			capeTrail.Attachment0 = c0
+			capeTrail.Attachment1 = c1
+			capeTrail.Lifetime = 1.05
+			capeTrail.MinLength = 0.08
+			capeTrail.LightEmission = 0.75
+			capeTrail.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 75, 85)),
+				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 215, 110)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(115, 215, 255)),
+			})
+			capeTrail.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.2),
+				NumberSequenceKeypoint.new(0.7, 0.6),
 				NumberSequenceKeypoint.new(1, 1),
 			})
-			trail.Enabled = false
-			trail.Parent = limb
+			capeTrail.Enabled = false
+			capeTrail.Parent = seg
 
-			table.insert(RigRefs.LimbAttachments, a0)
-			table.insert(RigRefs.LimbAttachments, a1)
-			table.insert(RigRefs.LimbTrails, trail)
+			table.insert(Rig.ExtraAtts, c0)
+			table.insert(Rig.ExtraAtts, c1)
+			table.insert(Rig.LongTrails, capeTrail)
+		end
+
+		prevPart = seg
+	end
+
+	-- Vệt sáng dài cho hai tay & hai chân
+	local limbTargets = {
+		"Left Arm", "Right Arm", "Left Leg", "Right Leg",
+		"LeftHand", "RightHand", "LeftFoot", "RightFoot",
+	}
+	for _, limbName in ipairs(limbTargets) do
+		local part = character:FindFirstChild(limbName)
+		if part and part:IsA("BasePart") then
+			local a0 = Instance.new("Attachment", part)
+			a0.Position = Vector3.new(0, part.Size.Y * 0.3, 0)
+			local a1 = Instance.new("Attachment", part)
+			a1.Position = Vector3.new(0, -part.Size.Y * 0.3, 0)
+
+			local tr = Instance.new("Trail")
+			tr.Attachment0 = a0
+			tr.Attachment1 = a1
+			tr.Lifetime = 0.85
+			tr.MinLength = 0.08
+			tr.LightEmission = 0.8
+			tr.Color = ColorSequence.new(Color3.fromRGB(165, 238, 255), Color3.fromRGB(95, 165, 255))
+			tr.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.25),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			tr.Enabled = false
+			tr.Parent = part
+
+			table.insert(Rig.ExtraAtts, a0)
+			table.insert(Rig.ExtraAtts, a1)
+			table.insert(Rig.LongTrails, tr)
 		end
 	end
+
+	-- Hào quang Highlight viền kính phát sáng quanh toàn thân
+	local hl = Instance.new("Highlight")
+	hl.Name = "AuraHL_" .. State.Uid
+	hl.Adornee = character
+	hl.DepthMode = Enum.HighlightDepthMode.Occluded
+	hl.FillColor = Color3.fromRGB(115, 210, 255)
+	hl.OutlineColor = Color3.fromRGB(220, 248, 255)
+	hl.FillTransparency = 0.86
+	hl.OutlineTransparency = 0.22
+	hl.Enabled = false
+	hl.Parent = character
+	Rig.AuraHighlight = hl
 end
 
-local function loadSupermanAnimations(humanoid: Humanoid)
-	local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", humanoid)
-
-	local flightAnim = Instance.new("Animation")
-	flightAnim.AnimationId = "rbxassetid://507766666"
-	pcall(function()
-		RigRefs.FlightTrack = animator:LoadAnimation(flightAnim)
-		if RigRefs.FlightTrack then
-			RigRefs.FlightTrack.Priority = Enum.AnimationPriority.Action
-			RigRefs.FlightTrack.Looped = true
-		end
-	end)
-
-	local landAnim = Instance.new("Animation")
-	landAnim.AnimationId = "rbxassetid://507765000"
-	pcall(function()
-		RigRefs.LandingTrack = animator:LoadAnimation(landAnim)
-		if RigRefs.LandingTrack then
-			RigRefs.LandingTrack.Priority = Enum.AnimationPriority.Action4
-			RigRefs.LandingTrack.Looped = false
-		end
-	end)
-end
-
--- ================= HIỆU ỨNG TRÊN KHÔNG & CHẠM ĐẤT ĐA TẦNG =================
-local function spawnSlipstreamRing(rootPart: BasePart, movingDir: Vector3)
-	if not Config.AirFX then
+-- ================= HIỆU ỨNG LAO XUỐNG & ĐÁP ĐẤT =================
+local function spawnDiveShockRing(rootPart: BasePart, dir: Vector3)
+	if not Config.DiveFX then
 		return
 	end
 	local now = os.clock()
-	if now - State.LastSlipstreamTime < 0.22 then
+	if now - State.LastDiveRingTime < 0.16 then
 		return
 	end
-	State.LastSlipstreamTime = now
+	State.LastDiveRingTime = now
 
 	local ring = Instance.new("Part")
-	ring.Name = "SlipRing_" .. State.Uid
+	ring.Name = "DiveRing_" .. State.Uid
 	ring.Shape = Enum.PartType.Cylinder
 	ring.Anchored = true
 	ring.CanCollide = false
 	ring.CanQuery = false
 	ring.CanTouch = false
 	ring.Material = Enum.Material.Glass
-	ring.Color = State.Boosting and Color3.fromRGB(255, 238, 165) or Color3.fromRGB(165, 235, 255)
-	ring.Transparency = 0.35
-	ring.Size = Vector3.new(0.14, 3.6, 3.6)
-
-	local dir = movingDir.Magnitude > 0.01 and movingDir.Unit or rootPart.CFrame.LookVector
-	local orient = CFrame.lookAt(rootPart.Position - dir * 1.6, rootPart.Position) * CFrame.Angles(0, 0, math.rad(90))
-	ring.CFrame = orient
+	ring.Color = Color3.fromRGB(255, 225, 130)
+	ring.Transparency = 0.28
+	ring.Size = Vector3.new(0.16, 4.2, 4.2)
+	ring.CFrame = CFrame.lookAt(rootPart.Position + dir * 1.4, rootPart.Position + dir * 3) * CFrame.Angles(0, 0, math.rad(90))
 	ring.Parent = workspace
 
-	TweenService:Create(ring, TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-		Size = Vector3.new(0.05, 8.2, 8.2),
+	TweenService:Create(ring, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.05, 11.5, 11.5),
 		Transparency = 1,
 	}):Play()
-	Debris:AddItem(ring, 0.32)
+	Debris:AddItem(ring, 0.38)
 end
 
-local function spawnLandingEffect(rootPart: BasePart, impactStrength: number)
-	if Config.SoundFX and RigRefs.LandSound then
-		RigRefs.LandSound.PlaybackSpeed = math.clamp(0.82 + (impactStrength / 120), 0.82, 1.32)
-		RigRefs.LandSound.Volume = math.clamp(0.28 + (impactStrength / 80), 0.28, 0.85)
-		RigRefs.LandSound:Play()
+local function spawnLandingShockwave(rootPart: BasePart, impactSpeed: number)
+	if Config.SoundFX and Rig.LandSound then
+		Rig.LandSound.PlaybackSpeed = math.clamp(0.8 + impactSpeed / 130, 0.8, 1.3)
+		Rig.LandSound.Volume = math.clamp(0.3 + impactSpeed / 85, 0.3, 0.9)
+		Rig.LandSound:Play()
 	end
 
 	if not Config.LandingFX then
 		return
 	end
 	local now = os.clock()
-	if now - State.LastLandingTime < 0.24 then
+	if now - State.LastLandingTime < 0.25 then
 		return
 	end
 	State.LastLandingTime = now
 
 	local footPos = rootPart.Position - Vector3.new(0, rootPart.Size.Y * 0.5 + 1.8, 0)
-	local scale = math.clamp(impactStrength / 45, 0.65, 1.85)
+	local scale = math.clamp(impactSpeed / 48, 0.75, 2.2)
 
-	-- Tầng 1: Vòng kính nở nhanh sát mặt đất
-	local outerRing = Instance.new("Part")
-	outerRing.Name = "LandOuter_" .. State.Uid
-	outerRing.Shape = Enum.PartType.Cylinder
-	outerRing.Anchored = true
-	outerRing.CanCollide = false
-	outerRing.CanQuery = false
-	outerRing.CanTouch = false
-	outerRing.Material = Enum.Material.Glass
-	outerRing.Color = Color3.fromRGB(155, 232, 255)
-	outerRing.Transparency = 0.22
-	outerRing.Size = Vector3.new(0.22, 2.4, 2.4)
-	outerRing.CFrame = CFrame.new(footPos + Vector3.new(0, 0.14, 0)) * CFrame.Angles(0, 0, math.rad(90))
-	outerRing.Parent = workspace
+	for layer = 1, 2 do
+		local ring = Instance.new("Part")
+		ring.Name = "LandWave_" .. tostring(layer) .. "_" .. State.Uid
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Anchored = true
+		ring.CanCollide = false
+		ring.CanQuery = false
+		ring.CanTouch = false
+		ring.Material = layer == 1 and Enum.Material.Glass or Enum.Material.Neon
+		ring.Color = layer == 1 and Color3.fromRGB(155, 232, 255) or Color3.fromRGB(255, 235, 165)
+		ring.Transparency = 0.22
+		ring.Size = Vector3.new(0.2, 2.2 * layer, 2.2 * layer)
+		ring.CFrame = CFrame.new(footPos + Vector3.new(0, 0.14 * layer, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		ring.Parent = workspace
 
-	TweenService:Create(outerRing, TweenInfo.new(0.38, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-		Size = Vector3.new(0.06, 12.5 * scale, 12.5 * scale),
-		Transparency = 1,
-	}):Play()
-	Debris:AddItem(outerRing, 0.42)
+		TweenService:Create(ring, TweenInfo.new(0.35 + layer * 0.12, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+			Size = Vector3.new(0.05, (11 + layer * 4.5) * scale, (11 + layer * 4.5) * scale),
+			Transparency = 1,
+		}):Play()
+		Debris:AddItem(ring, 0.55)
+	end
 
-	-- Tầng 2: Vòng sáng nội tâm tạo độ sâu
-	local innerRing = Instance.new("Part")
-	innerRing.Name = "LandInner_" .. State.Uid
-	innerRing.Shape = Enum.PartType.Cylinder
-	innerRing.Anchored = true
-	innerRing.CanCollide = false
-	innerRing.CanQuery = false
-	innerRing.CanTouch = false
-	innerRing.Material = Enum.Material.Neon
-	innerRing.Color = Color3.fromRGB(220, 248, 255)
-	innerRing.Transparency = 0.35
-	innerRing.Size = Vector3.new(0.12, 1.4, 1.4)
-	innerRing.CFrame = CFrame.new(footPos + Vector3.new(0, 0.18, 0)) * CFrame.Angles(0, 0, math.rad(90))
-	innerRing.Parent = workspace
-
-	TweenService:Create(innerRing, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = Vector3.new(0.04, 7.2 * scale, 7.2 * scale),
-		Transparency = 1,
-	}):Play()
-	Debris:AddItem(innerRing, 0.3)
-
-	-- Tầng 3: Hạt bụi & tia năng lượng văng tỏa
 	local burstPart = Instance.new("Part")
-	burstPart.Name = "LandBurst_" .. State.Uid
 	burstPart.Anchored = true
 	burstPart.Transparency = 1
 	burstPart.CanCollide = false
@@ -765,26 +888,27 @@ local function spawnLandingEffect(rootPart: BasePart, impactStrength: number)
 
 	local att = Instance.new("Attachment", burstPart)
 	local emitter = Instance.new("ParticleEmitter")
-	emitter.Color = ColorSequence.new(Color3.fromRGB(210, 245, 255), Color3.fromRGB(110, 185, 255))
+	emitter.Color = ColorSequence.new(Color3.fromRGB(215, 245, 255), Color3.fromRGB(115, 190, 255))
 	emitter.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.65 * scale),
+		NumberSequenceKeypoint.new(0, 0.75 * scale),
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	emitter.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.12),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	emitter.Lifetime = NumberRange.new(0.25, 0.52)
-	emitter.Speed = NumberRange.new(8 * scale, 20 * scale)
-	emitter.SpreadAngle = Vector2.new(70, 70)
-	emitter.Drag = 6.5
-	emitter.LightEmission = 0.7
+	emitter.Lifetime = NumberRange.new(0.35, 0.75)
+	emitter.Speed = NumberRange.new(9 * scale, 22 * scale)
+	emitter.SpreadAngle = Vector2.new(75, 75)
+	emitter.Drag = 6
+	emitter.LightEmission = 0.72
 	emitter.Parent = att
-	emitter:Emit(math.floor(16 * scale))
+	emitter:Emit(math.floor(20 * scale))
 
-	Debris:AddItem(burstPart, 0.85)
+	Debris:AddItem(burstPart, 1.0)
 end
 
+-- ================= THIẾT LẬP NHÂN VẬT =================
 local function setupCharacter(character: Model)
 	clearCharacterRig()
 
@@ -794,180 +918,157 @@ local function setupCharacter(character: Model)
 		return
 	end
 
-	RigRefs.Character = character
-	RigRefs.Humanoid = humanoid
-	RigRefs.RootPart = rootPart
-	RigRefs.PoseJoints = collectPoseJoints(character, rootPart)
+	Rig.Character = character
+	Rig.Humanoid = humanoid
+	Rig.RootPart = rootPart
+
+	buildCharacterPoses(character)
+	buildDetailedCapeAndTrails(character, rootPart)
 
 	local att = Instance.new("Attachment")
-	att.Name = "Att_" .. State.Uid
+	att.Name = "RootAtt_" .. State.Uid
 	att.Parent = rootPart
-	RigRefs.Attachment = att
+	Rig.RootAtt = att
 
-	local lv = Instance.new("LinearVelocity")
-	lv.Name = "LV_" .. State.Uid
-	lv.Attachment0 = att
-	lv.MaxForce = 26000
-	lv.VectorVelocity = Vector3.zero
-	lv.Enabled = false
-	lv.Parent = rootPart
-	RigRefs.LinearVel = lv
+	-- Dùng BodyVelocity + BodyGyro (tương thích cực cao trên executor & hầu hết game)
+	local bv = Instance.new("BodyVelocity")
+	bv.Name = "BV_" .. State.Uid
+	bv.MaxForce = Vector3.zero
+	bv.P = 4500
+	bv.Velocity = Vector3.zero
+	bv.Parent = rootPart
+	Rig.BodyVel = bv
 
-	local ao = Instance.new("AlignOrientation")
-	ao.Name = "AO_" .. State.Uid
-	ao.Attachment0 = att
-	ao.Mode = Enum.OrientationAlignmentMode.OneAttachment
-	ao.Responsiveness = Config.TurnResponsiveness
-	ao.MaxTorque = 26000
-	ao.Enabled = false
-	ao.Parent = rootPart
-	RigRefs.AlignOri = ao
+	local bg = Instance.new("BodyGyro")
+	bg.Name = "BG_" .. State.Uid
+	bg.MaxTorque = Vector3.zero
+	bg.P = 9000
+	bg.D = 450
+	bg.CFrame = rootPart.CFrame
+	bg.Parent = rootPart
+	Rig.BodyGyro = bg
 
-	local auraBox = Instance.new("SelectionBox")
-	auraBox.Name = "Aura_" .. State.Uid
-	auraBox.Adornee = character
-	auraBox.Color3 = Color3.fromRGB(155, 232, 255)
-	auraBox.SurfaceColor3 = Color3.fromRGB(120, 205, 255)
-	auraBox.LineThickness = 0.032
-	auraBox.SurfaceTransparency = 0.88
-	auraBox.Transparency = 0.35
-	auraBox.Visible = false
-	auraBox.Parent = rootPart
-	RigRefs.AuraBox = auraBox
-
-	attachLimbTrails(character)
-
-	local t0 = Instance.new("Attachment", rootPart)
-	t0.Position = Vector3.new(0, 1.35, 0.35)
-	local t1 = Instance.new("Attachment", rootPart)
-	t1.Position = Vector3.new(0, -1.45, 0.35)
-
-	local trail = Instance.new("Trail")
-	trail.Attachment0 = t0
-	trail.Attachment1 = t1
-	trail.Lifetime = 0.34
-	trail.MinLength = 0.14
-	trail.LightEmission = 0.72
-	trail.Color = ColorSequence.new(Color3.fromRGB(165, 235, 255), Color3.fromRGB(95, 165, 255))
-	trail.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.22),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	trail.Enabled = false
-	trail.Parent = rootPart
-
+	-- Hạt gió dài khi bay & hạt lửa/khí nén khi lao xuống
 	local airEmitter = Instance.new("ParticleEmitter")
-	airEmitter.Color = ColorSequence.new(Color3.fromRGB(220, 248, 255), Color3.fromRGB(120, 195, 255))
+	airEmitter.Color = ColorSequence.new(Color3.fromRGB(220, 248, 255), Color3.fromRGB(115, 195, 255))
 	airEmitter.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.25),
+		NumberSequenceKeypoint.new(0, 0.28),
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	airEmitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.2),
+		NumberSequenceKeypoint.new(0, 0.18),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	airEmitter.Lifetime = NumberRange.new(0.22, 0.45)
-	airEmitter.Rate = 36
-	airEmitter.Speed = NumberRange.new(4, 9)
+	airEmitter.Lifetime = NumberRange.new(0.45, 0.95)
+	airEmitter.Rate = 42
+	airEmitter.Speed = NumberRange.new(4, 10)
 	airEmitter.SpreadAngle = Vector2.new(180, 180)
-	airEmitter.LightEmission = 0.68
+	airEmitter.LightEmission = 0.72
 	airEmitter.Enabled = false
 	airEmitter.Parent = att
+	Rig.AirEmitter = airEmitter
+
+	local diveEmitter = Instance.new("ParticleEmitter")
+	diveEmitter.Color = ColorSequence.new(Color3.fromRGB(255, 240, 165), Color3.fromRGB(255, 135, 75))
+	diveEmitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.45),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	diveEmitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.15),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	diveEmitter.Lifetime = NumberRange.new(0.35, 0.75)
+	diveEmitter.Rate = 55
+	diveEmitter.Speed = NumberRange.new(6, 14)
+	diveEmitter.SpreadAngle = Vector2.new(35, 35)
+	diveEmitter.LightEmission = 0.85
+	diveEmitter.Enabled = false
+	diveEmitter.Parent = att
+	Rig.DiveEmitter = diveEmitter
 
 	local windSound = Instance.new("Sound")
-	windSound.Name = "Wind_" .. State.Uid
 	windSound.SoundId = "rbxassetid://12222200"
 	windSound.Looped = true
 	windSound.Volume = 0
-	windSound.PlaybackSpeed = 0.9
 	windSound.Parent = rootPart
 	windSound:Play()
+	Rig.WindSound = windSound
 
-	local hoverSound = Instance.new("Sound")
-	hoverSound.Name = "Hover_" .. State.Uid
-	hoverSound.SoundId = "rbxassetid://12222030"
-	hoverSound.Looped = true
-	hoverSound.Volume = 0
-	hoverSound.PlaybackSpeed = 0.68
-	hoverSound.Parent = rootPart
-	hoverSound:Play()
+	local diveSound = Instance.new("Sound")
+	diveSound.SoundId = "rbxassetid://12222030"
+	diveSound.Looped = true
+	diveSound.Volume = 0
+	diveSound.PlaybackSpeed = 1.35
+	diveSound.Parent = rootPart
+	diveSound:Play()
+	Rig.DiveSound = diveSound
 
 	local landSound = Instance.new("Sound")
-	landSound.Name = "Land_" .. State.Uid
 	landSound.SoundId = "rbxassetid://12222084"
 	landSound.Looped = false
-	landSound.Volume = 0.65
+	landSound.Volume = 0.7
 	landSound.Parent = rootPart
+	Rig.LandSound = landSound
 
-	RigRefs.Trail0 = t0
-	RigRefs.Trail1 = t1
-	RigRefs.Trail = trail
-	RigRefs.AirEmitter = airEmitter
-	RigRefs.WindSound = windSound
-	RigRefs.HoverSound = hoverSound
-	RigRefs.LandSound = landSound
+	-- Nhảy 2 lần nhanh (hỗ trợ cả bàn phím Space & nút Jump trên điện thoại)
+	table.insert(Rig.Conns, humanoid.Jumping:Connect(function(active)
+		if not active or not Config.DoubleJumpFly then
+			return
+		end
+		local now = os.clock()
+		if now - State.LastJumpTap <= 0.34 then
+			State.LastJumpTap = 0
+			UI.setFlightEnabled(not Config.Enabled)
+		else
+			State.LastJumpTap = now
+		end
+	end))
 
-	loadSupermanAnimations(humanoid)
-
-	local stateConn = humanoid.StateChanged:Connect(function(_, newState)
+	table.insert(Rig.Conns, humanoid.StateChanged:Connect(function(_, newState)
 		if newState == Enum.HumanoidStateType.Freefall or newState == Enum.HumanoidStateType.Jumping then
 			State.WasAirborne = true
 		elseif newState == Enum.HumanoidStateType.Landed then
 			if State.WasAirborne and rootPart then
 				local fallSpeed = math.max(State.PeakFallSpeed, math.abs(rootPart.AssemblyLinearVelocity.Y))
 				if fallSpeed > 12 then
-					spawnLandingEffect(rootPart, fallSpeed)
-					if RigRefs.LandingTrack then
-						pcall(function()
-							RigRefs.LandingTrack:Play(0.08, 1, 1.12)
-						end)
-					end
-					if Config.Enabled then
-						UI.pulseIsland("SUPERMAN  •  LANDED", 244, Color3.fromRGB(165, 235, 255))
-					end
+					spawnLandingShockwave(rootPart, fallSpeed)
 				end
 			end
 			State.WasAirborne = false
 			State.PeakFallSpeed = 0
 		end
-	end)
+	end))
 
-	local diedConn = humanoid.Died:Connect(function()
+	table.insert(Rig.Conns, humanoid.Died:Connect(function()
 		State.Flying = false
-		restorePoseJoints()
-		UI.setAuraAndLimbsEnabled(false)
-		if lv then lv.Enabled = false end
-		if ao then ao.Enabled = false end
-		if windSound then windSound.Volume = 0 end
-		if hoverSound then hoverSound.Volume = 0 end
-	end)
-
-	table.insert(RigRefs.Connections, stateConn)
-	table.insert(RigRefs.Connections, diedConn)
+		if bv then bv.MaxForce = Vector3.zero end
+		if bg then bg.MaxTorque = Vector3.zero end
+	end))
 end
 
--- ================= VÒNG LẶP ĐỘNG LỰC HỌC, DÁNG ĐỨNG YÊN / BAY / ĐỘNG & ÂM THANH =================
-UserInputService.InputBegan:Connect(function(input, processed)
+-- ================= VÒNG LẶP BAY CHÍNH =================
+table.insert(GlobalConns, UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
 		State.Boosting = true
 	end
-end)
+end))
 
-UserInputService.InputEnded:Connect(function(input)
+table.insert(GlobalConns, UserInputService.InputEnded:Connect(function(input)
 	if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
 		State.Boosting = false
 	end
-end)
+end))
 
-RunService.RenderStepped:Connect(function(dt)
-	local rootPart = RigRefs.RootPart
-	local humanoid = RigRefs.Humanoid
-	local lv = RigRefs.LinearVel
-	local ao = RigRefs.AlignOri
-	if not rootPart or not humanoid or not lv or not ao then
+table.insert(GlobalConns, RunService.RenderStepped:Connect(function(dt)
+	local rootPart = Rig.RootPart
+	local humanoid = Rig.Humanoid
+	local bv = Rig.BodyVel
+	local bg = Rig.BodyGyro
+	if not rootPart or not humanoid or not bv or not bg then
 		return
 	end
 
@@ -978,42 +1079,50 @@ RunService.RenderStepped:Connect(function(dt)
 	local shouldFly = Config.Enabled and humanoid.Health > 0
 	if shouldFly ~= State.Flying then
 		State.Flying = shouldFly
-		lv.Enabled = shouldFly
-		ao.Enabled = shouldFly
-
-		if RigRefs.Trail then
-			RigRefs.Trail.Enabled = shouldFly and Config.AirFX
-		end
-		if RigRefs.AirEmitter then
-			RigRefs.AirEmitter.Enabled = shouldFly and Config.AirFX
-		end
-		UI.setAuraAndLimbsEnabled(shouldFly and Config.AuraLimbsFX)
-
 		if shouldFly then
-			humanoid:ChangeState(Enum.HumanoidStateType.Physics)
-			if RigRefs.FlightTrack and not RigRefs.FlightTrack.IsPlaying then
-				pcall(function()
-					RigRefs.FlightTrack:Play(0.18)
-				end)
-			end
+			-- Nhấc nhẹ khỏi mặt đất để không bị ma sát sàn giữ lại
+			rootPart.AssemblyLinearVelocity = Vector3.new(rootPart.AssemblyLinearVelocity.X, 16, rootPart.AssemblyLinearVelocity.Z)
+			bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+			bg.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+			bg.CFrame = rootPart.CFrame
+			humanoid.PlatformStand = false
+			humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
 		else
-			restorePoseJoints()
-			humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
-			if RigRefs.FlightTrack and RigRefs.FlightTrack.IsPlaying then
-				pcall(function()
-					RigRefs.FlightTrack:Stop(0.15)
-				end)
+			bv.MaxForce = Vector3.zero
+			bv.Velocity = Vector3.zero
+			bg.MaxTorque = Vector3.zero
+			for _, m in ipairs(Rig.Motors) do
+				if m.Motor and m.Motor.Parent then
+					m.Motor.C0 = m.DefaultC0
+				end
+			end
+		end
+
+		if Rig.AuraHighlight then
+			Rig.AuraHighlight.Enabled = shouldFly and Config.AuraEnabled
+		end
+		if Rig.AirEmitter then
+			Rig.AirEmitter.Enabled = shouldFly and Config.AuraEnabled
+		end
+		for _, tr in ipairs(Rig.LongTrails) do
+			if tr and tr.Parent then
+				tr.Enabled = shouldFly and Config.AuraEnabled
 			end
 		end
 	end
 
 	if not State.Flying then
-		local fade = math.clamp(1 - dt * 10, 0, 1)
-		if RigRefs.WindSound then RigRefs.WindSound.Volume *= fade end
-		if RigRefs.HoverSound then RigRefs.HoverSound.Volume *= fade end
+		if Rig.WindSound then Rig.WindSound.Volume *= math.clamp(1 - dt * 10, 0, 1) end
+		if Rig.DiveSound then Rig.DiveSound.Volume *= math.clamp(1 - dt * 10, 0, 1) end
 		return
 	end
 
+	-- Giữ trạng thái Freefall nhẹ nhàng thay vì Physics để tránh anti-cheat kéo giật về
+	if humanoid:GetState() == Enum.HumanoidStateType.Landed or humanoid:GetState() == Enum.HumanoidStateType.Running then
+		humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+	end
+
+	-- Hướng di chuyển từ bàn phím (WASD/Space/Ctrl) + hỗ trợ cần điều khiển điện thoại (MoveDirection)
 	local camCF = camera.CFrame
 	local moveDir = Vector3.zero
 	if UserInputService:IsKeyDown(Enum.KeyCode.W) then
@@ -1028,11 +1137,16 @@ RunService.RenderStepped:Connect(function(dt)
 	if UserInputService:IsKeyDown(Enum.KeyCode.D) then
 		moveDir += camCF.RightVector
 	end
+	if moveDir.Magnitude < 0.05 and humanoid.MoveDirection.Magnitude > 0.05 then
+		local flatLook = Vector3.new(camCF.LookVector.X, 0, camCF.LookVector.Z)
+		local forwardAmt = flatLook.Magnitude > 0.01 and flatLook.Unit:Dot(humanoid.MoveDirection) or 0
+		moveDir = humanoid.MoveDirection + Vector3.new(0, camCF.LookVector.Y * forwardAmt, 0)
+	end
 	if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
-		moveDir += Vector3.new(0, 0.68, 0)
+		moveDir += Vector3.new(0, 0.85, 0)
 	end
 	if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.C) then
-		moveDir -= Vector3.new(0, 0.68, 0)
+		moveDir -= Vector3.new(0, 0.85, 0)
 	end
 
 	if moveDir.Magnitude > 0.001 then
@@ -1040,113 +1154,122 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	local isMoving = moveDir.Magnitude > 0.05
-	local targetSpeed = Config.SlowGlide and Config.SlowSpeed or Config.BaseSpeed
-	if State.Boosting and isMoving then
-		targetSpeed *= Config.BoostMultiplier
+	local isDiving = isMoving and moveDir.Y < -0.58 and Config.DiveFX
+
+	local speed = Config.CustomSpeed
+	if Config.SlowGlide then
+		speed *= 0.55
 	end
-	targetSpeed = math.min(targetSpeed, Config.MaxSafeSpeed)
+	if State.Boosting and isMoving then
+		speed *= Config.BoostMultiplier
+	end
+	if isDiving then
+		speed *= 1.25
+	end
+	if Config.AntiRubberband then
+		speed = math.min(speed, Config.SafeStepCap)
+	end
 
 	local tClock = os.clock()
-	local hoverBob = math.sin(tClock * 3.2) * (Config.SlowGlide and 1.35 or 2.1)
-
 	local desiredVel: Vector3
 	if isMoving then
-		desiredVel = moveDir * targetSpeed
+		desiredVel = moveDir * speed
 	else
-		if Config.SlowGlide then
-			local drift = rootPart.AssemblyLinearVelocity:Lerp(Vector3.new(0, hoverBob, 0), math.clamp(dt * 2.2, 0, 1))
-			desiredVel = drift
-		else
-			desiredVel = Vector3.new(0, hoverBob * 0.65, 0)
+		-- Đứng yên lơ lửng trên không trung với nhịp thở nhẹ
+		desiredVel = Vector3.new(0, math.sin(tClock * 2.8) * 1.4, 0)
+	end
+
+	local accel = Config.AntiRubberband and math.clamp(dt * 6.2, 0, 1) or math.clamp(dt * 11, 0, 1)
+	bv.Velocity = bv.Velocity:Lerp(desiredVel, accel)
+
+	-- 3 DÁNG BAY ĐỒNG BỘ MẠNG (NGƯỜI KHÁC CŨNG NHÌN THẤY):
+	-- 1. Đứng yên trên không: Dáng đứng thẳng oai vệ hướng theo camera
+	-- 2. Bay di chuyển: Nằm ngang người thẳng tắp kiểu Superman + nghiêng cánh khi rẽ
+	-- 3. Lao xuống: Chúi thẳng đầu tốc độ cao
+	local lookDir = isMoving and moveDir or Vector3.new(camCF.LookVector.X, 0, camCF.LookVector.Z)
+	if lookDir.Magnitude < 0.01 then
+		lookDir = rootPart.CFrame.LookVector
+	end
+
+	local pitch = 0
+	local bank = 0
+	if isDiving then
+		pitch = math.rad(-92)
+		bank = math.sin(tClock * 12) * 0.05
+	elseif isMoving then
+		pitch = math.rad(-88)
+		bank = math.clamp(-camCF.RightVector:Dot(moveDir) * 0.35, -0.45, 0.45)
+	else
+		-- Dáng đứng thẳng trên không trung khi đứng yên
+		pitch = math.rad(-3 + math.sin(tClock * 2.8) * 2)
+		bank = 0
+	end
+
+	local targetCF = CFrame.lookAt(rootPart.Position, rootPart.Position + lookDir) * CFrame.Angles(pitch, 0, bank)
+	bg.CFrame = bg.CFrame:Lerp(targetCF, math.clamp(dt * 10, 0, 1))
+
+	-- Cập nhật khớp tay/cổ/lưng cho từng tư thế
+	for _, m in ipairs(Rig.Motors) do
+		if m.Motor and m.Motor.Parent then
+			local goal = if isDiving then m.DiveC0 elseif isMoving then m.FlyC0 else m.HoverC0
+			m.Motor.C0 = m.Motor.C0:Lerp(goal, math.clamp(dt * 10, 0, 1))
 		end
 	end
 
-	if desiredVel.Magnitude > Config.MaxSafeSpeed then
-		desiredVel = desiredVel.Unit * Config.MaxSafeSpeed
-	end
-
-	local smoothFactor = Config.SlowGlide and math.clamp(dt * 4.6, 0, 1) or math.clamp(dt * 8.5, 0, 1)
-	lv.VectorVelocity = lv.VectorVelocity:Lerp(desiredVel, smoothFactor)
-
-	-- Dáng đứng yên lơ lửng vs dáng bay thẳng Superman vs dáng chuyển động bẻ góc
-	local lookDir = isMoving and moveDir or camCF.LookVector
-	local pitchAngle = if isMoving then math.rad(-90) else math.rad(-14 + math.sin(tClock * 3.2) * 4)
-	local bankAngle = if isMoving then math.clamp(-camCF.RightVector:Dot(moveDir) * 0.28, -0.35, 0.35) else 0
-	local targetCFrame = CFrame.lookAt(rootPart.Position, rootPart.Position + lookDir) * CFrame.Angles(pitchAngle, 0, bankAngle)
-	ao.CFrame = targetCFrame
-
-	local poseScale = if isMoving then 1 else 0.32
-	for _, entry in ipairs(RigRefs.PoseJoints) do
-		if entry.Joint and entry.Joint.Parent then
-			local goalC0 = entry.DefaultC0:Lerp(entry.TargetC0, poseScale)
-			entry.Joint.C0 = entry.Joint.C0:Lerp(goalC0, math.clamp(dt * 9, 0, 1))
+	-- Hiệu ứng áo choàng phấp phới chi tiết theo tốc độ bay
+	local velMag = bv.Velocity.Magnitude
+	local flutterFreq = 5 + velMag * 0.16
+	local flutterAmp = math.clamp(0.06 + velMag * 0.004, 0.06, 0.24)
+	local liftAngle = if isMoving then math.rad(16) else math.rad(4)
+	for idx, seg in ipairs(Rig.CapeSegments) do
+		if seg.Motor and seg.Motor.Parent then
+			local wave = math.sin(tClock * flutterFreq - seg.Phase) * flutterAmp * (idx * 0.45)
+			local segLift = if idx == 1 then liftAngle else liftAngle * 0.22
+			seg.Motor.C0 = seg.BaseC0 * CFrame.Angles(segLift + wave, wave * 0.35, 0)
 		end
 	end
 
-	-- Cập nhật trạng thái Dynamic Island theo dáng đang hoạt động
-	local nextPose = if not isMoving then "IDLE" elseif State.Boosting then "BOOST" else "MOVE"
+	-- Hiệu ứng lao xuống riêng & cập nhật Glass Island
+	if Rig.DiveEmitter then
+		Rig.DiveEmitter.Enabled = isDiving
+	end
+	if isDiving then
+		spawnDiveShockRing(rootPart, moveDir)
+	end
+
+	local nextPose = if isDiving then "DIVE" elseif isMoving then "CRUISE" else "IDLE"
 	if nextPose ~= State.PoseMode then
 		State.PoseMode = nextPose
-		if nextPose == "IDLE" then
-			UI.pulseIsland("HOVER  •  STANDING GLIDE", 252, Color3.fromRGB(145, 225, 255))
-		elseif nextPose == "BOOST" then
-			UI.pulseIsland("SURGE  •  BOOST ACTIVE", 250, Color3.fromRGB(255, 228, 135))
+		if nextPose == "DIVE" then
+			UI.updateIslandVisual("SUPERMAN  •  LAO XUỐNG", Color3.fromRGB(255, 215, 115))
+		elseif nextPose == "CRUISE" then
+			UI.updateIslandVisual("SUPERMAN  •  BAY NGANG", Color3.fromRGB(115, 255, 195))
 		else
-			UI.pulseIsland(Config.SlowGlide and "SUPERMAN  •  SLOW GLIDE" or "SUPERMAN  •  STRAIGHT FLIGHT", 268, Color3.fromRGB(115, 255, 195))
+			UI.updateIslandVisual("SUPERMAN  •  ĐỨNG TRÊN KHÔNG", Color3.fromRGB(145, 225, 255))
 		end
 	end
 
-	-- Vòng luồng khí động khi bay hoặc tăng tốc
-	if isMoving and (State.Boosting or rootPart.AssemblyLinearVelocity.Magnitude > Config.BaseSpeed * 0.72) then
-		spawnSlipstreamRing(rootPart, moveDir)
-	end
-
-	-- Nhịp hào quang kính
-	if RigRefs.AuraBox and RigRefs.AuraBox.Visible then
-		local pulse = 0.32 + 0.08 * math.sin(tClock * 4.5)
-		RigRefs.AuraBox.Transparency = pulse
-		RigRefs.AuraBox.SurfaceTransparency = 0.85 + 0.05 * math.cos(tClock * 4.5)
-	end
-
-	-- Âm thanh gió bay & âm thanh lơ lửng đứng yên
-	local speedRatio = math.clamp(rootPart.AssemblyLinearVelocity.Magnitude / Config.MaxSafeSpeed, 0, 1.2)
-	if RigRefs.WindSound then
+	-- Âm thanh gió bay & âm thanh rít khi lao xuống
+	if Rig.WindSound then
 		if Config.SoundFX then
-			local targetVol = if isMoving then math.clamp(0.12 + speedRatio * 0.42, 0.12, 0.52) else 0.03
-			local targetPitch = math.clamp(0.75 + speedRatio * 0.58 + (State.Boosting and 0.12 or 0), 0.75, 1.45)
-			RigRefs.WindSound.Volume += (targetVol - RigRefs.WindSound.Volume) * math.clamp(dt * 8, 0, 1)
-			RigRefs.WindSound.PlaybackSpeed += (targetPitch - RigRefs.WindSound.PlaybackSpeed) * math.clamp(dt * 8, 0, 1)
+			local vTarget = if isMoving then math.clamp(0.14 + (velMag / 90) * 0.45, 0.14, 0.6) else 0.04
+			Rig.WindSound.Volume += (vTarget - Rig.WindSound.Volume) * math.clamp(dt * 8, 0, 1)
+			Rig.WindSound.PlaybackSpeed = math.clamp(0.78 + velMag / 85, 0.78, 1.55)
 		else
-			RigRefs.WindSound.Volume = 0
+			Rig.WindSound.Volume = 0
 		end
 	end
 
-	if RigRefs.HoverSound then
-		if Config.SoundFX then
-			local hoverVol = if not isMoving then 0.08 + 0.03 * math.sin(tClock * 3.2) else 0.02
-			RigRefs.HoverSound.Volume += (hoverVol - RigRefs.HoverSound.Volume) * math.clamp(dt * 6, 0, 1)
-			RigRefs.HoverSound.PlaybackSpeed = 0.65 + 0.05 * math.sin(tClock * 3.2)
+	if Rig.DiveSound then
+		if Config.SoundFX and isDiving then
+			Rig.DiveSound.Volume += (0.42 - Rig.DiveSound.Volume) * math.clamp(dt * 10, 0, 1)
 		else
-			RigRefs.HoverSound.Volume = 0
+			Rig.DiveSound.Volume *= math.clamp(1 - dt * 10, 0, 1)
 		end
 	end
-
-	local activeColor = if State.Boosting
-		then ColorSequence.new(Color3.fromRGB(255, 235, 150), Color3.fromRGB(95, 220, 255))
-		elseif Config.SlowGlide then ColorSequence.new(Color3.fromRGB(165, 245, 255), Color3.fromRGB(130, 155, 255))
-		else ColorSequence.new(Color3.fromRGB(150, 225, 255), Color3.fromRGB(90, 160, 255))
-
-	if RigRefs.Trail then
-		RigRefs.Trail.Color = activeColor
-	end
-	for _, tr in ipairs(RigRefs.LimbTrails) do
-		if tr and tr.Parent then
-			tr.Color = activeColor
-		end
-	end
-end)
+end))
 
 if player.Character then
 	setupCharacter(player.Character)
 end
-player.CharacterAdded:Connect(setupCharacter)
+table.insert(GlobalConns, player.CharacterAdded:Connect(setupCharacter))
