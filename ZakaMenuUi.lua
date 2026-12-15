@@ -1,9 +1,10 @@
 --[[
-    ZAKA PURE UI v3.0 - MAIN MENU + LEFT VERTICAL RAIL (DOORS & MODULES)
-    - Uses Zaka Pure UI v3.0 (6 vertical tabs, search bar, expandable cards with sliders/boxes,
-      Speed max 500, Fly, Aimbot FOV, Hitbox, ESP, Chams, Touch TP, Bring NPC, Chat Spammer...)
-    - Left vertical rail on the outer edge for switching cleanly (with confirmation) to DOORS / added menus
-    - Safe guarded initialization so UI always renders cleanly
+    ZAKA PURE UI v3.0 -> LIQUID GLASS DYNAMIC ISLAND EDITION
+    - Merges ALL Zaka Pure UI v3.0 features, settings, and customizable inputs into
+      a single Liquid Glass Dynamic Island surface (no legacy v3.0 window or floating circle)
+    - Liquid tension stretch on press/drag, rotating specular border, gliding glass sheen,
+      smart Dynamic Island wave / HP% / alert pill expansion
+    - Left vertical menu rail with confirmation & smooth view morphing (Main <-> DOORS)
 ]]
 
 local Players = game:GetService("Players")
@@ -19,38 +20,36 @@ local Workspace = game:GetService("Workspace")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
-local Camera = Workspace.CurrentCamera
-local Mouse = LocalPlayer:GetMouse()
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui", 10) or LocalPlayer:FindFirstChildOfClass("PlayerGui")
 
-local function RandName(len)
+local function RandId(len)
     len = len or 12
-    local chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-    local buf = table.create(len)
+    local pool = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    local out = table.create(len)
     for i = 1, len do
-        local idx = math.random(1, #chars)
-        buf[i] = string.sub(chars, idx, idx)
+        local idx = math.random(1, #pool)
+        out[i] = string.sub(pool, idx, idx)
     end
-    return table.concat(buf)
+    return table.concat(out)
 end
 
-local UI_TAG = "_ZAKA_V3_UNIFIED_"
-local function GetSafeGuiParent()
-    local okH, h = pcall(function() return gethui and gethui() end)
-    if okH and h then return h end
-    local okC, c = pcall(function() return CoreGui end)
-    if okC and c then return c end
+local MARKER = "_ZAKA_LIQUID_ISLAND_V3_"
+local function GetGuiContainer()
+    local ok1, g1 = pcall(function() return gethui and gethui() end)
+    if ok1 and g1 then return g1 end
+    local ok2, g2 = pcall(function() return CoreGui end)
+    if ok2 and g2 then return g2 end
     return PlayerGui
 end
 
-local GuiRoot = GetSafeGuiParent()
+local GuiParent = GetGuiContainer()
 
 pcall(function()
-    for _, parentTarget in ipairs({GuiRoot, CoreGui, PlayerGui}) do
-        if parentTarget then
-            for _, item in ipairs(parentTarget:GetChildren()) do
-                if item:IsA("ScreenGui") and (item.Name == "ZakaPureUI" or item:GetAttribute(UI_TAG)) then
-                    pcall(function() item:Destroy() end)
+    for _, root in ipairs({GuiParent, CoreGui, PlayerGui}) do
+        if root then
+            for _, child in ipairs(root:GetChildren()) do
+                if child:IsA("ScreenGui") and (child.Name == "ZakaPureUI" or child:GetAttribute(MARKER)) then
+                    pcall(function() child:Destroy() end)
                 end
             end
         end
@@ -169,88 +168,292 @@ local Settings = {
 }
 
 --==============================================================================--
---                            TẠO ROOT UI NGAY TỪ ĐẦU                           --
+--                 HỆ THỐNG CHẤT LỎNG, ĐỘ BÓNG & SỨC CĂNG BỀ MẬT                --
 --==============================================================================--
+local T_LIQUID_OPEN  = TweenInfo.new(0.46, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local T_LIQUID_CLOSE = TweenInfo.new(0.34, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
+local T_TENSION      = TweenInfo.new(0.13, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local T_SPRING       = TweenInfo.new(0.38, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local T_PILL         = TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "ZakaPureUI"
+ScreenGui.Name = RandId(16)
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.DisplayOrder = 999999
-ScreenGui:SetAttribute(UI_TAG, true)
-pcall(function() ScreenGui.Parent = GuiRoot end)
+ScreenGui:SetAttribute(MARKER, true)
+pcall(function() ScreenGui.Parent = GuiParent end)
 if not ScreenGui.Parent and PlayerGui then
     ScreenGui.Parent = PlayerGui
 end
 
--- Dynamic Island gọn trên đỉnh màn hình (sóng / % HP / cảnh báo quái DOORS)
-local IslandBar = Instance.new("Frame")
-IslandBar.Name = RandName(8)
-IslandBar.Size = UDim2.new(0, 146, 0, 34)
-IslandBar.Position = UDim2.new(0.5, 0, 0, 10)
-IslandBar.AnchorPoint = Vector2.new(0.5, 0)
-IslandBar.BackgroundColor3 = Color3.fromRGB(14, 19, 30)
-IslandBar.BackgroundTransparency = 0.25
-IslandBar.ZIndex = 30
-IslandBar.Parent = ScreenGui
-Instance.new("UICorner", IslandBar).CornerRadius = UDim.new(1, 0)
+local function DecorateLiquidGlass(target, radiusPx, strokePx, bgAlpha)
+    target.Name = RandId(10)
+    target.BackgroundColor3 = Color3.fromRGB(15, 21, 34)
+    target.BackgroundTransparency = bgAlpha or 0.32
+    target.BorderSizePixel = 0
 
-local IslandStroke = Instance.new("UIStroke")
-IslandStroke.Color = Color3.fromRGB(0, 185, 255)
-IslandStroke.Thickness = 1.3
-IslandStroke.Transparency = 0.3
-IslandStroke.Parent = IslandBar
+    local corner = Instance.new("UICorner")
+    corner.Name = RandId(8)
+    corner.CornerRadius = UDim.new(0, radiusPx or 18)
+    corner.Parent = target
 
-local IslandLabel = Instance.new("TextLabel")
-IslandLabel.Size = UDim2.new(1, -16, 1, 0)
-IslandLabel.Position = UDim2.new(0, 8, 0, 0)
-IslandLabel.BackgroundTransparency = 1
-IslandLabel.Text = "◈ ZAKA v3.0"
-IslandLabel.Font = Enum.Font.GothamBold
-IslandLabel.TextSize = 11
-IslandLabel.TextColor3 = Color3.fromRGB(235, 248, 255)
-IslandLabel.TextTruncate = Enum.TextTruncate.AtEnd
-IslandLabel.ZIndex = 31
-IslandLabel.Parent = IslandBar
+    local stroke = Instance.new("UIStroke")
+    stroke.Name = RandId(8)
+    stroke.Thickness = strokePx or 1.4
+    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    stroke.Transparency = 0.18
+    stroke.Parent = target
 
-local islandAlertUntil = 0
-local function NotifyIsland(msg, durSec, accentColor)
-    islandAlertUntil = os.clock() + (durSec or 2.5)
-    IslandLabel.Text = tostring(msg)
-    IslandLabel.TextColor3 = accentColor or Color3.fromRGB(115, 225, 255)
-    TweenService:Create(IslandBar, TweenInfo.new(0.22, Enum.EasingStyle.Quint), {
-        Size = UDim2.new(0, 236, 0, 38)
+    local grad = Instance.new("UIGradient")
+    grad.Name = RandId(8)
+    grad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(0.35, Color3.fromRGB(110, 220, 255)),
+        ColorSequenceKeypoint.new(0.7, Color3.fromRGB(195, 145, 255)),
+        ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 255, 255))
+    })
+    grad.Rotation = 35
+    grad.Parent = stroke
+
+    -- Luồng sáng lướt (specular sheen) tạo độ bóng chất lỏng
+    local sheen = Instance.new("Frame")
+    sheen.Name = RandId(8)
+    sheen.Size = UDim2.new(0.28, 0, 2.2, 0)
+    sheen.Position = UDim2.new(-0.45, 0, -0.6, 0)
+    sheen.Rotation = 24
+    sheen.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    sheen.BackgroundTransparency = 0.87
+    sheen.BorderSizePixel = 0
+    sheen.ZIndex = (target.ZIndex or 2) + 1
+    sheen.Parent = target
+
+    local sheenGrad = Instance.new("UIGradient")
+    sheenGrad.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.5, 0.45),
+        NumberSequenceKeypoint.new(1, 1)
+    })
+    sheenGrad.Parent = sheen
+
+    task.spawn(function()
+        local pos = -0.45
+        while target.Parent and ScreenGui.Parent do
+            grad.Rotation = (grad.Rotation + 1.35) % 360
+            pos = pos + 0.011
+            if pos > 1.4 then pos = -0.45 end
+            sheen.Position = UDim2.new(pos, 0, -0.6, 0)
+            task.wait(0.02)
+        end
+    end)
+
+    return corner, stroke
+end
+
+--==============================================================================--
+--                  KHUNG DYNAMIC ISLAND CHẤT LỎNG THÔNG MINH                   --
+--==============================================================================--
+local ISLAND_W, ISLAND_H = 142, 36
+local ALERT_W, ALERT_H = 244, 42
+local EXPAND_W, EXPAND_H = 520, 440
+local TOP_OFFSET = 14
+
+local isExpanded = false
+local isMorphing = false
+local activeSurface = "MAIN" -- "MAIN" | "DOORS"
+local alertDeadline = 0
+
+local IslandShell = Instance.new("Frame")
+IslandShell.Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H)
+IslandShell.Position = UDim2.new(0.5, 0, 0, TOP_OFFSET)
+IslandShell.AnchorPoint = Vector2.new(0.5, 0)
+IslandShell.Active = true
+IslandShell.ClipsDescendants = true
+IslandShell.ZIndex = 15
+IslandShell.Parent = ScreenGui
+
+local ShellCorner, ShellStroke = DecorateLiquidGlass(IslandShell, 28, 1.55, 0.30)
+
+-- Chế độ thu gọn: Sóng âm động + vòng gợn sức căng (không có logo hình tròn rời)
+local WaveLayer = Instance.new("TextButton")
+WaveLayer.Name = RandId(8)
+WaveLayer.Size = UDim2.new(1, 0, 1, 0)
+WaveLayer.BackgroundTransparency = 1
+WaveLayer.Text = ""
+WaveLayer.AutoButtonColor = false
+WaveLayer.Active = true
+WaveLayer.Visible = false
+WaveLayer.ZIndex = 26
+WaveLayer.Parent = IslandShell
+
+local TensionRing = Instance.new("Frame")
+TensionRing.Name = RandId(8)
+TensionRing.Size = UDim2.new(0, 22, 0, 22)
+TensionRing.Position = UDim2.new(0.5, 0, 0.5, 0)
+TensionRing.AnchorPoint = Vector2.new(0.5, 0.5)
+TensionRing.BackgroundTransparency = 1
+TensionRing.ZIndex = 27
+TensionRing.Parent = WaveLayer
+Instance.new("UICorner", TensionRing).CornerRadius = UDim.new(1, 0)
+
+local TensionStroke = Instance.new("UIStroke")
+TensionStroke.Color = Color3.fromRGB(130, 225, 255)
+TensionStroke.Thickness = 1.5
+TensionStroke.Transparency = 0.2
+TensionStroke.Parent = TensionRing
+
+local bars = {}
+local BAR_COUNT = 7
+local BAR_GAP = 6.5
+local spanPx = (BAR_COUNT - 1) * BAR_GAP + 3
+for idx = 1, BAR_COUNT do
+    local b = Instance.new("Frame")
+    b.Name = RandId(6)
+    b.Size = UDim2.new(0, 3, 0, 6)
+    b.Position = UDim2.new(0.5, -spanPx / 2 + (idx - 1) * BAR_GAP + 1.5, 0.5, 0)
+    b.AnchorPoint = Vector2.new(0.5, 0.5)
+    b.BackgroundColor3 = Color3.fromRGB(140, 225, 255)
+    b.BorderSizePixel = 0
+    b.ZIndex = 28
+    b.Parent = WaveLayer
+    Instance.new("UICorner", b).CornerRadius = UDim.new(1, 0)
+    table.insert(bars, b)
+end
+
+-- Chế độ thông báo động trên Dynamic Island (% HP / cảnh báo / trạng thái)
+local AlertLayer = Instance.new("TextButton")
+AlertLayer.Name = RandId(8)
+AlertLayer.Size = UDim2.new(1, -18, 1, -8)
+AlertLayer.Position = UDim2.new(0.5, 0, 0.5, 0)
+AlertLayer.AnchorPoint = Vector2.new(0.5, 0.5)
+AlertLayer.BackgroundTransparency = 1
+AlertLayer.Text = ""
+AlertLayer.AutoButtonColor = false
+AlertLayer.Active = true
+AlertLayer.Visible = false
+AlertLayer.ZIndex = 29
+AlertLayer.Parent = IslandShell
+
+local StatusDot = Instance.new("Frame")
+StatusDot.Name = RandId(6)
+StatusDot.Size = UDim2.new(0, 8, 0, 8)
+StatusDot.Position = UDim2.new(0, 6, 0.5, 0)
+StatusDot.AnchorPoint = Vector2.new(0, 0.5)
+StatusDot.BackgroundColor3 = Color3.fromRGB(115, 225, 255)
+StatusDot.BorderSizePixel = 0
+StatusDot.ZIndex = 30
+StatusDot.Parent = AlertLayer
+Instance.new("UICorner", StatusDot).CornerRadius = UDim.new(1, 0)
+
+local AlertCaption = Instance.new("TextLabel")
+AlertCaption.Name = RandId(8)
+AlertCaption.Size = UDim2.new(1, -24, 0.56, 0)
+AlertCaption.Position = UDim2.new(0, 20, 0, 1)
+AlertCaption.BackgroundTransparency = 1
+AlertCaption.Text = ""
+AlertCaption.Font = Enum.Font.GothamBold
+AlertCaption.TextSize = 10.5
+AlertCaption.TextColor3 = Color3.fromRGB(248, 252, 255)
+AlertCaption.TextXAlignment = Enum.TextXAlignment.Left
+AlertCaption.TextTruncate = Enum.TextTruncate.AtEnd
+AlertCaption.ZIndex = 30
+AlertCaption.Parent = AlertLayer
+
+local HpBarBg = Instance.new("Frame")
+HpBarBg.Name = RandId(8)
+HpBarBg.Size = UDim2.new(1, -26, 0, 4)
+HpBarBg.Position = UDim2.new(0, 20, 1, -7)
+HpBarBg.BackgroundColor3 = Color3.fromRGB(45, 55, 75)
+HpBarBg.BackgroundTransparency = 0.35
+HpBarBg.BorderSizePixel = 0
+HpBarBg.Visible = false
+HpBarBg.ZIndex = 30
+HpBarBg.Parent = AlertLayer
+Instance.new("UICorner", HpBarBg).CornerRadius = UDim.new(1, 0)
+
+local HpBarFill = Instance.new("Frame")
+HpBarFill.Name = RandId(8)
+HpBarFill.Size = UDim2.new(1, 0, 1, 0)
+HpBarFill.BackgroundColor3 = Color3.fromRGB(85, 235, 155)
+HpBarFill.BorderSizePixel = 0
+HpBarFill.ZIndex = 31
+HpBarFill.Parent = HpBarBg
+Instance.new("UICorner", HpBarFill).CornerRadius = UDim.new(1, 0)
+
+local function TriggerIslandBanner(mode, msg, duration, ratio, dotCol)
+    if isExpanded then return end
+    alertDeadline = os.clock() + (duration or 2.4)
+    AlertCaption.Text = tostring(msg or "")
+    StatusDot.BackgroundColor3 = dotCol or Color3.fromRGB(115, 225, 255)
+
+    if mode == "hp" and type(ratio) == "number" then
+        local r = math.clamp(ratio, 0, 1)
+        HpBarBg.Visible = true
+        TweenService:Create(HpBarFill, T_TENSION, {
+            Size = UDim2.new(r, 0, 1, 0),
+            BackgroundColor3 = r < 0.35 and Color3.fromRGB(255, 85, 95)
+                or (r < 0.65 and Color3.fromRGB(255, 195, 75) or Color3.fromRGB(85, 235, 155))
+        }):Play()
+    else
+        HpBarBg.Visible = false
+    end
+
+    WaveLayer.Visible = false
+    AlertLayer.Visible = true
+    TweenService:Create(IslandShell, T_PILL, {
+        Size = UDim2.new(0, ALERT_W, 0, ALERT_H),
+        Position = UDim2.new(0.5, 0, 0, TOP_OFFSET)
     }):Play()
 end
 
-pcall(function()
-    local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-    if hum then
-        local lastHp = hum.Health
-        hum.HealthChanged:Connect(function(hp)
-            if hp < lastHp and hum.MaxHealth > 0 then
-                local pct = math.clamp(math.floor((hp / hum.MaxHealth) * 100 + 0.5), 0, 100)
-                NotifyIsland(string.format("♥ Máu còn %d%%", pct), 2.0, Color3.fromRGB(255, 110, 120))
-            end
-            lastHp = hp
-        end)
-    end
-end)
+local function HookHealth(char)
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    local prev = hum.Health
+    hum.HealthChanged:Connect(function(newHp)
+        if newHp < prev and hum.MaxHealth > 0 then
+            local pct = math.clamp(math.floor((newHp / hum.MaxHealth) * 100 + 0.5), 0, 100)
+            TriggerIslandBanner("hp", string.format("Máu còn %d%%", pct), 2.2, newHp / hum.MaxHealth, Color3.fromRGB(255, 105, 115))
+        end
+        prev = newHp
+    end)
+end
+if LocalPlayer.Character then pcall(HookHealth, LocalPlayer.Character) end
+LocalPlayer.CharacterAdded:Connect(function(c) task.defer(HookHealth, c) end)
 
 task.spawn(function()
-    local tickPhase = 0
-    while ScreenGui.Parent do
-        tickPhase = tickPhase + 0.25
-        if os.clock() > islandAlertUntil then
-            local bars = {"▁▃▅▇▅▃▁", "▃▅▇▅▃▁▃", "▅▇▅▃▁▃▅", "▇▅▃▁▃▅▇"}
-            local idx = (math.floor(tickPhase) % #bars) + 1
-            IslandLabel.Text = "ZAKA  " .. bars[idx]
-            IslandLabel.TextColor3 = Color3.fromRGB(145, 225, 255)
-            TweenService:Create(IslandBar, TweenInfo.new(0.22, Enum.EasingStyle.Quint), {
-                Size = UDim2.new(0, 146, 0, 34)
-            }):Play()
+    local phase = 0
+    local ripple = 0
+    while IslandShell.Parent and ScreenGui.Parent do
+        phase = phase + 0.18
+        ripple = (ripple + 0.024) % 1
+        if not isExpanded then
+            if os.clock() > alertDeadline and AlertLayer.Visible then
+                AlertLayer.Visible = false
+                WaveLayer.Visible = true
+                TweenService:Create(IslandShell, T_PILL, {
+                    Size = UDim2.new(0, ISLAND_W, 0, ISLAND_H),
+                    Position = UDim2.new(0.5, 0, 0, TOP_OFFSET)
+                }):Play()
+            end
+            if WaveLayer.Visible then
+                for i, bar in ipairs(bars) do
+                    local d = math.abs(i - (BAR_COUNT + 1) / 2)
+                    local env = 1 - d * 0.15
+                    local amp = math.abs(math.sin(phase * 1.15 + i * 0.9)) * env
+                    bar.Size = UDim2.new(0, 3, 0, 4 + amp * 16)
+                    bar.BackgroundColor3 = Color3.fromRGB(math.floor(110 + amp * 125), math.floor(195 + amp * 55), 255)
+                end
+                local sc = 0.65 + ripple * 1.45
+                TensionRing.Size = UDim2.new(0, 20 * sc, 0, 20 * sc)
+                TensionStroke.Transparency = 0.12 + ripple * 0.88
+            end
+        else
+            WaveLayer.Visible = false
+            AlertLayer.Visible = false
         end
-        task.wait(0.18)
+        task.wait(0.02)
     end
 end)
 
@@ -273,36 +476,25 @@ end)
 
 UserInputService.JumpRequest:Connect(function()
     if Settings.InfiniteJump then
-        local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
-    end
-end)
-
-RunService.RenderStepped:Connect(function()
-    pcall(function()
-        local char = LocalPlayer.Character
-        if char and char:FindFirstChildOfClass("Humanoid") then
-            local hum = char:FindFirstChildOfClass("Humanoid")
-            if Settings.HighJump then
-                hum.JumpPower = Settings.JumpPower
-            end
-        end
-    end)
-end)
-
-BhopConn = RunService.RenderStepped:Connect(function()
-    if Settings.Bhop then
         pcall(function()
             local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-            if hum and hum.FloorMaterial ~= Enum.Material.Air then
-                hum:ChangeState(Enum.HumanoidStateType.Jumping)
-            end
+            if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
         end)
     end
 end)
 
 RunService.RenderStepped:Connect(function()
     pcall(function()
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum and Settings.HighJump then
+            hum.JumpPower = Settings.JumpPower
+        end
+
+        if Settings.Bhop and hum and hum.FloorMaterial ~= Enum.Material.Air then
+            hum:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+
         local cam = Workspace.CurrentCamera
         if Settings.Fullbright then
             Lighting.Ambient = Color3.new(1, 1, 1)
@@ -330,12 +522,13 @@ local function SetTouchTP(state)
     if state then
         TouchTPConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
             if not gameProcessed and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-                if Settings.TouchTP and Mouse and Mouse.Hit then
-                    local char = LocalPlayer.Character
-                    if char and char:FindFirstChild("HumanoidRootPart") then
-                        char.HumanoidRootPart.CFrame = CFrame.new(Mouse.Hit.Position + Vector3.new(0, 3.5, 0))
+                pcall(function()
+                    local m = LocalPlayer:GetMouse()
+                    if Settings.TouchTP and m and m.Hit then
+                        local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                        if root then root.CFrame = CFrame.new(m.Hit.Position + Vector3.new(0, 3.5, 0)) end
                     end
-                end
+                end)
             end
         end)
     end
@@ -348,8 +541,8 @@ local function SetWaterWalk(state)
         WaterConn = RunService.RenderStepped:Connect(function()
             pcall(function()
                 local char = LocalPlayer.Character
-                if char and char:FindFirstChild("HumanoidRootPart") then
-                    local root = char.HumanoidRootPart
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                if root then
                     local ray = Ray.new(root.Position, Vector3.new(0, -6, 0))
                     local _, pos, _, mat = Workspace:FindPartOnRay(ray, char)
                     if mat == Enum.Material.Water then
@@ -369,8 +562,8 @@ local function SetSpiderClimb(state)
         SpiderConn = RunService.RenderStepped:Connect(function()
             pcall(function()
                 local char = LocalPlayer.Character
-                if char and char:FindFirstChild("HumanoidRootPart") then
-                    local root = char.HumanoidRootPart
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                if root then
                     local ray = Ray.new(root.Position, root.CFrame.LookVector * 3)
                     local hit = Workspace:FindPartOnRay(ray, char)
                     if hit then
@@ -472,32 +665,35 @@ end
 
 local function SetGlowTrail(state)
     Settings.GlowTrail = state
-    local char = LocalPlayer.Character
-    if not char then return end
-    if state then
-        local root = char:FindFirstChild("HumanoidRootPart")
-        if not root then return end
-        local a0 = Instance.new("Attachment", root)
-        a0.Name = "TrailA0"
-        a0.Position = Vector3.new(0, -2.2, 0)
-        local a1 = Instance.new("Attachment", root)
-        a1.Name = "TrailA1"
-        a1.Position = Vector3.new(0, -2.0, 0)
-        local trail = Instance.new("Trail")
-        trail.Name = "PlayerGlowTrail"
-        trail.Attachment0 = a0
-        trail.Attachment1 = a1
-        trail.Lifetime = 0.8
-        trail.Color = ColorSequence.new(Color3.fromRGB(0, 180, 255), Color3.fromRGB(255, 0, 220))
-        trail.Transparency = NumberSequence.new(0.1, 1)
-        trail.Parent = char
-    else
-        if char:FindFirstChild("PlayerGlowTrail") then char.PlayerGlowTrail:Destroy() end
-        if char:FindFirstChild("HumanoidRootPart") then
-            if char.HumanoidRootPart:FindFirstChild("TrailA0") then char.HumanoidRootPart.TrailA0:Destroy() end
-            if char.HumanoidRootPart:FindFirstChild("TrailA1") then char.HumanoidRootPart.TrailA1:Destroy() end
+    pcall(function()
+        local char = LocalPlayer.Character
+        if not char then return end
+        if state then
+            local root = char:FindFirstChild("HumanoidRootPart")
+            if not root then return end
+            local a0 = Instance.new("Attachment", root)
+            a0.Name = "TrailA0"
+            a0.Position = Vector3.new(0, -2.2, 0)
+            local a1 = Instance.new("Attachment", root)
+            a1.Name = "TrailA1"
+            a1.Position = Vector3.new(0, -2.0, 0)
+            local trail = Instance.new("Trail")
+            trail.Name = "PlayerGlowTrail"
+            trail.Attachment0 = a0
+            trail.Attachment1 = a1
+            trail.Lifetime = 0.8
+            trail.Color = ColorSequence.new(Color3.fromRGB(0, 180, 255), Color3.fromRGB(255, 0, 220))
+            trail.Transparency = NumberSequence.new(0.1, 1)
+            trail.Parent = char
+        else
+            if char:FindFirstChild("PlayerGlowTrail") then char.PlayerGlowTrail:Destroy() end
+            local root = char:FindFirstChild("HumanoidRootPart")
+            if root then
+                if root:FindFirstChild("TrailA0") then root.TrailA0:Destroy() end
+                if root:FindFirstChild("TrailA1") then root.TrailA1:Destroy() end
+            end
         end
-    end
+    end)
 end
 
 RunService.RenderStepped:Connect(function()
@@ -506,12 +702,10 @@ RunService.RenderStepped:Connect(function()
             if plr ~= LocalPlayer and plr.Character then
                 local char = plr.Character
                 local head = char:FindFirstChild("Head")
-                if head then
-                    if Settings.HitboxHead then
-                        head.Size = Vector3.new(Settings.HeadSize, Settings.HeadSize, Settings.HeadSize)
-                        head.Transparency = Settings.HitboxTransparent
-                        head.CanCollide = false
-                    end
+                if head and Settings.HitboxHead then
+                    head.Size = Vector3.new(Settings.HeadSize, Settings.HeadSize, Settings.HeadSize)
+                    head.Transparency = Settings.HitboxTransparent
+                    head.CanCollide = false
                 end
                 local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
                 if torso and Settings.HitboxTorso then
@@ -558,7 +752,6 @@ if hasDrawing then
         FOVCircle.Filled = false
         FOVCircle.Visible = false
         FOVCircle.Color = Color3.fromRGB(0, 180, 255)
-
         CrosshairVertical = Drawing.new("Line")
         CrosshairHorizontal = Drawing.new("Line")
     end)
@@ -567,8 +760,7 @@ end
 local function GetClosestPlayerHead()
     local cam = Workspace.CurrentCamera
     if not cam then return nil end
-    local closestHead = nil
-    local shortestDist = Settings.AimbotFOV
+    local closestHead, shortestDist = nil, Settings.AimbotFOV
     local centerScreen = Vector2.new(cam.ViewportSize.X / 2, cam.ViewportSize.Y / 2)
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("Humanoid") and plr.Character.Humanoid.Health > 0 then
@@ -592,7 +784,7 @@ if hookmetamethod and newcclosure and checkcaller then
     pcall(function()
         local oldIndex
         oldIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
-            if not checkcaller() and Settings.SilentAim and self == Mouse and tostring(key) == "Hit" then
+            if not checkcaller() and Settings.SilentAim and self == LocalPlayer:GetMouse() and tostring(key) == "Hit" then
                 local targetHead = GetClosestPlayerHead()
                 if targetHead then return targetHead.CFrame end
             end
@@ -621,7 +813,6 @@ RunService.RenderStepped:Connect(function()
                 CrosshairVertical.Color = Color3.fromRGB(0, 255, 200)
                 CrosshairVertical.Thickness = 2
                 CrosshairVertical.Visible = true
-
                 CrosshairHorizontal.From = Vector2.new(center.X - s, center.Y)
                 CrosshairHorizontal.To = Vector2.new(center.X + s, center.Y)
                 CrosshairHorizontal.Color = Color3.fromRGB(0, 255, 200)
@@ -643,12 +834,7 @@ RunService.RenderStepped:Connect(function()
         if Settings.SpinBot and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
             LocalPlayer.Character.HumanoidRootPart.CFrame = LocalPlayer.Character.HumanoidRootPart.CFrame * CFrame.Angles(0, math.rad(Settings.SpinSpeed), 0)
         end
-    end)
-end)
 
-RunService.RenderStepped:Connect(function()
-    pcall(function()
-        local cam = Workspace.CurrentCamera
         for _, plr in ipairs(Players:GetPlayers()) do
             if plr ~= LocalPlayer and plr.Character then
                 if Settings.Chams then
@@ -668,7 +854,7 @@ RunService.RenderStepped:Connect(function()
             end
         end
 
-        if not hasDrawing or not cam then return end
+        if not hasDrawing then return end
         if not Settings.ESP then
             for _, drawings in pairs(ESPObjects) do
                 for _, d in pairs(drawings) do d.Visible = false end
@@ -686,15 +872,11 @@ RunService.RenderStepped:Connect(function()
                     Distance = Drawing.new("Text"),
                 }
                 ESPObjects[plr].Box.Filled = false
-                ESPObjects[plr].Name.Size = 12
-                ESPObjects[plr].Name.Center = true
-                ESPObjects[plr].Name.Outline = true
-                ESPObjects[plr].Health.Size = 11
-                ESPObjects[plr].Health.Center = true
-                ESPObjects[plr].Health.Outline = true
-                ESPObjects[plr].Distance.Size = 11
-                ESPObjects[plr].Distance.Center = true
-                ESPObjects[plr].Distance.Outline = true
+                for _, t in ipairs({ESPObjects[plr].Name, ESPObjects[plr].Health, ESPObjects[plr].Distance}) do
+                    t.Size = 11
+                    t.Center = true
+                    t.Outline = true
+                end
             end
 
             local drawings = ESPObjects[plr]
@@ -788,13 +970,13 @@ local function SetSpeed(state)
     if state then
         SpeedConn = RunService.Heartbeat:Connect(function()
             pcall(function()
-                local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid")
+                local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
                 if hum then hum.WalkSpeed = Settings.SpeedValue end
             end)
         end)
     else
         pcall(function()
-            local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid")
+            local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
             if hum then hum.WalkSpeed = 16 end
         end)
     end
@@ -817,854 +999,569 @@ local function SetNoclip(state)
 end
 
 --==============================================================================--
---          HÀNG DỌC BÊN TRÁI (CHÍNH & DOORS) + ZAKA PURE UI v3.0 CHÍNH          --
+--       BỐ CỤC BÊN TRONG DYNAMIC ISLAND: HÀNG DỌC MENU TRÁI + VÙNG CHỨC NĂNG   --
 --==============================================================================--
-local LeftRail = Instance.new("Frame")
-LeftRail.Name = RandName(8)
-LeftRail.Size = UDim2.new(0, 74, 0, 148)
-LeftRail.Position = UDim2.new(0, 14, 0.24, 0)
-LeftRail.BackgroundColor3 = Color3.fromRGB(14, 19, 30)
-LeftRail.BackgroundTransparency = 0.28
-LeftRail.ZIndex = 25
-LeftRail.Parent = ScreenGui
-Instance.new("UICorner", LeftRail).CornerRadius = UDim.new(0, 16)
+local BodyHost = Instance.new("Frame")
+BodyHost.Name = RandId(8)
+BodyHost.Size = UDim2.new(1, 0, 1, 0)
+BodyHost.BackgroundTransparency = 1
+BodyHost.Visible = true
+BodyHost.ZIndex = 16
+BodyHost.Parent = IslandShell
 
-local RailStroke = Instance.new("UIStroke")
-RailStroke.Color = Color3.fromRGB(0, 185, 255)
-RailStroke.Thickness = 1.3
-RailStroke.Transparency = 0.35
-RailStroke.Parent = LeftRail
+-- Hàng dọc bên trái chứa các menu thêm vào (Zaka v3 / DOORS)
+local LeftMenuRail = Instance.new("ScrollingFrame")
+LeftMenuRail.Name = RandId(8)
+LeftMenuRail.Size = UDim2.new(0, 82, 1, -20)
+LeftMenuRail.Position = UDim2.new(0, 10, 0, 10)
+LeftMenuRail.BackgroundTransparency = 1
+LeftMenuRail.ScrollBarThickness = 2
+LeftMenuRail.CanvasSize = UDim2.new(0, 0, 0, 0)
+LeftMenuRail.AutomaticCanvasSize = Enum.AutomaticSize.Y
+LeftMenuRail.ZIndex = 18
+LeftMenuRail.Parent = BodyHost
 
-local RailLayout = Instance.new("UIListLayout")
-RailLayout.Padding = UDim.new(0, 8)
-RailLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-RailLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-RailLayout.Parent = LeftRail
+local LeftRailLayout = Instance.new("UIListLayout")
+LeftRailLayout.Padding = UDim.new(0, 7)
+LeftRailLayout.SortOrder = Enum.SortOrder.LayoutOrder
+LeftRailLayout.Parent = LeftMenuRail
 
--- Toggle Button Zaka v3.0 (Có thể kéo thả)
-local ToggleBtn = Instance.new("TextButton")
-ToggleBtn.Size = UDim2.new(0, 56, 0, 56)
-ToggleBtn.Position = UDim2.new(0, 16, 0.54, 0)
-ToggleBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
-ToggleBtn.BackgroundTransparency = 0.1
-ToggleBtn.Text = "Z"
-ToggleBtn.Font = Enum.Font.GothamBold
-ToggleBtn.TextSize = 24
-ToggleBtn.TextColor3 = Color3.new(1, 1, 1)
-ToggleBtn.AutoButtonColor = false
-ToggleBtn.ZIndex = 26
-ToggleBtn.Parent = ScreenGui
-Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(1, 0)
+-- Khung nội dung chính bên phải hàng dọc
+local ContentHost = Instance.new("Frame")
+ContentHost.Name = RandId(8)
+ContentHost.Size = UDim2.new(1, -104, 1, -20)
+ContentHost.Position = UDim2.new(0, 98, 0, 10)
+ContentHost.BackgroundTransparency = 1
+ContentHost.ClipsDescendants = true
+ContentHost.ZIndex = 17
+ContentHost.Parent = BodyHost
 
-local ToggleStroke = Instance.new("UIStroke")
-ToggleStroke.Color = Color3.fromRGB(255, 255, 255)
-ToggleStroke.Thickness = 2
-ToggleStroke.Transparency = 0.35
-ToggleStroke.Parent = ToggleBtn
+-- Thanh đầu: Nhãn chế độ + nút thu gọn sóng Dynamic Island (có sức căng khi nhấn)
+local TopStrip = Instance.new("Frame")
+TopStrip.Name = RandId(8)
+TopStrip.Size = UDim2.new(1, 0, 0, 34)
+TopStrip.Position = UDim2.new(0, 0, 0, 0)
+TopStrip.BackgroundTransparency = 1
+TopStrip.ZIndex = 19
+TopStrip.Parent = ContentHost
 
--- Main Window (Zaka Pure UI v3.0)
-local Main = Instance.new("Frame")
-Main.Size = UDim2.new(0, 460, 0, 520)
-Main.Position = UDim2.new(0.5, -230, 0.5, -260)
-Main.BackgroundColor3 = Color3.fromRGB(15, 19, 28)
-Main.BackgroundTransparency = 0.22
-Main.Visible = false
-Main.ClipsDescendants = true
-Main.ZIndex = 20
-Main.Parent = ScreenGui
-Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 18)
+local ModePill = Instance.new("Frame")
+ModePill.Size = UDim2.new(0, 190, 1, 0)
+ModePill.Position = UDim2.new(0, 0, 0, 0)
+ModePill.ZIndex = 19
+ModePill.Parent = TopStrip
+DecorateLiquidGlass(ModePill, 99, 1.2, 0.44)
 
-local MainStroke = Instance.new("UIStroke")
-MainStroke.Color = Color3.fromRGB(0, 180, 255)
-MainStroke.Thickness = 1.5
-MainStroke.Transparency = 0.4
-MainStroke.Parent = Main
+local ModeLabel = Instance.new("TextLabel")
+ModeLabel.Size = UDim2.new(1, -12, 1, 0)
+ModeLabel.Position = UDim2.new(0, 6, 0, 0)
+ModeLabel.BackgroundTransparency = 1
+ModeLabel.Text = "ZAKA v3.0 // LIQUID ISLAND"
+ModeLabel.Font = Enum.Font.GothamBlack
+ModeLabel.TextSize = 10
+ModeLabel.TextColor3 = Color3.fromRGB(245, 250, 255)
+ModeLabel.ZIndex = 20
+ModeLabel.Parent = ModePill
 
--- Header
-local Header = Instance.new("Frame")
-Header.Size = UDim2.new(1, 0, 0, 48)
-Header.BackgroundColor3 = Color3.fromRGB(10, 13, 20)
-Header.BackgroundTransparency = 0.3
-Header.ZIndex = 21
-Header.Parent = Main
-Instance.new("UICorner", Header).CornerRadius = UDim.new(0, 18)
+local CollapseWaveBtn = Instance.new("TextButton")
+CollapseWaveBtn.Size = UDim2.new(0, 78, 1, 0)
+CollapseWaveBtn.Position = UDim2.new(1, 0, 0, 0)
+CollapseWaveBtn.AnchorPoint = Vector2.new(1, 0)
+CollapseWaveBtn.Text = "Thu gọn"
+CollapseWaveBtn.Font = Enum.Font.GothamBold
+CollapseWaveBtn.TextSize = 10.5
+CollapseWaveBtn.TextColor3 = Color3.fromRGB(240, 250, 255)
+CollapseWaveBtn.AutoButtonColor = false
+CollapseWaveBtn.ZIndex = 20
+CollapseWaveBtn.Parent = TopStrip
+local colCorner, colStroke = DecorateLiquidGlass(CollapseWaveBtn, 99, 1.25, 0.38)
+local colScale = Instance.new("UIScale")
+colScale.Scale = 1
+colScale.Parent = CollapseWaveBtn
 
-local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, -60, 1, 0)
-Title.Position = UDim2.new(0, 16, 0, 0)
-Title.BackgroundTransparency = 1
-Title.Text = "ZAKA PURE UI // v3.0 MASTER"
-Title.Font = Enum.Font.GothamBold
-Title.TextSize = 15
-Title.TextColor3 = Color3.fromRGB(240, 245, 255)
-Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.ZIndex = 22
-Title.Parent = Header
+--==============================================================================--
+--       MENU CHÍNH (TOÀN BỘ 7 TAB & TÍNH NĂNG ZAKA v3.0 TRONG DYNAMIC ISLAND)   --
+--==============================================================================--
+local MainPanel = Instance.new("Frame")
+MainPanel.Name = RandId(8)
+MainPanel.Size = UDim2.new(1, 0, 1, -40)
+MainPanel.Position = UDim2.new(0, 0, 0, 40)
+MainPanel.BackgroundTransparency = 1
+MainPanel.Visible = true
+MainPanel.ZIndex = 18
+MainPanel.Parent = ContentHost
 
-local CloseBtn = Instance.new("TextButton")
-CloseBtn.Size = UDim2.new(0, 32, 0, 32)
-CloseBtn.Position = UDim2.new(1, -42, 0.5, -16)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(255, 70, 70)
-CloseBtn.BackgroundTransparency = 0.35
-CloseBtn.Text = "×"
-CloseBtn.Font = Enum.Font.GothamBold
-CloseBtn.TextSize = 18
-CloseBtn.TextColor3 = Color3.new(1, 1, 1)
-CloseBtn.ZIndex = 22
-CloseBtn.Parent = Header
-Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(1, 0)
+-- Ô tìm kiếm kính lỏng
+local SearchBoxShell = Instance.new("Frame")
+SearchBoxShell.Size = UDim2.new(1, 0, 0, 30)
+SearchBoxShell.Position = UDim2.new(0, 0, 0, 0)
+SearchBoxShell.ZIndex = 19
+SearchBoxShell.Parent = MainPanel
+DecorateLiquidGlass(SearchBoxShell, 99, 1.15, 0.48)
 
--- Search Bar
-local SearchFrame = Instance.new("Frame")
-SearchFrame.Size = UDim2.new(1, -136, 0, 36)
-SearchFrame.Position = UDim2.new(0, 126, 0, 56)
-SearchFrame.BackgroundColor3 = Color3.fromRGB(26, 32, 46)
-SearchFrame.BackgroundTransparency = 0.38
-SearchFrame.ZIndex = 21
-SearchFrame.Parent = Main
-Instance.new("UICorner", SearchFrame).CornerRadius = UDim.new(0, 10)
+local SearchInput = Instance.new("TextBox")
+SearchInput.Size = UDim2.new(1, -16, 1, 0)
+SearchInput.Position = UDim2.new(0, 10, 0, 0)
+SearchInput.BackgroundTransparency = 1
+SearchInput.PlaceholderText = "🔍 Tìm chức năng Zaka v3.0..."
+SearchInput.PlaceholderColor3 = Color3.fromRGB(155, 175, 205)
+SearchInput.Text = ""
+SearchInput.TextColor3 = Color3.fromRGB(245, 250, 255)
+SearchInput.Font = Enum.Font.Gotham
+SearchInput.TextSize = 11
+SearchInput.TextXAlignment = Enum.TextXAlignment.Left
+SearchInput.ClearTextOnFocus = false
+SearchInput.ZIndex = 20
+SearchInput.Parent = SearchBoxShell
 
-local SearchStroke = Instance.new("UIStroke")
-SearchStroke.Color = Color3.fromRGB(0, 180, 255)
-SearchStroke.Thickness = 1.2
-SearchStroke.Transparency = 0.65
-SearchStroke.Parent = SearchFrame
+-- Thanh tab ngang phía trên (có hiệu ứng phình to & sức căng)
+local TopTabsBar = Instance.new("ScrollingFrame")
+TopTabsBar.Name = RandId(8)
+TopTabsBar.Size = UDim2.new(1, 0, 0, 30)
+TopTabsBar.Position = UDim2.new(0, 0, 0, 35)
+TopTabsBar.BackgroundTransparency = 1
+TopTabsBar.ScrollBarThickness = 0
+TopTabsBar.CanvasSize = UDim2.new(0, 0, 0, 0)
+TopTabsBar.AutomaticCanvasSize = Enum.AutomaticSize.X
+TopTabsBar.ZIndex = 19
+TopTabsBar.Parent = MainPanel
 
-local SearchBox = Instance.new("TextBox")
-SearchBox.Size = UDim2.new(1, -14, 1, 0)
-SearchBox.Position = UDim2.new(0, 10, 0, 0)
-SearchBox.BackgroundTransparency = 1
-SearchBox.PlaceholderText = "🔍  Tìm kiếm 100+ chức năng siêu mượt..."
-SearchBox.PlaceholderColor3 = Color3.fromRGB(140, 150, 170)
-SearchBox.Text = ""
-SearchBox.TextColor3 = Color3.fromRGB(240, 245, 255)
-SearchBox.Font = Enum.Font.Gotham
-SearchBox.TextSize = 13
-SearchBox.TextXAlignment = Enum.TextXAlignment.Left
-SearchBox.ClearTextOnFocus = false
-SearchBox.ZIndex = 22
-SearchBox.Parent = SearchFrame
+local TopTabsLayout = Instance.new("UIListLayout")
+TopTabsLayout.FillDirection = Enum.FillDirection.Horizontal
+TopTabsLayout.Padding = UDim.new(0, 6)
+TopTabsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+TopTabsLayout.Parent = TopTabsBar
 
--- Tab Dọc của Zaka Pure UI v3.0
-local TabContainer = Instance.new("ScrollingFrame")
-TabContainer.Size = UDim2.new(0, 110, 1, -64)
-TabContainer.Position = UDim2.new(0, 10, 0, 56)
-TabContainer.BackgroundTransparency = 1
-TabContainer.ScrollBarThickness = 2
-TabContainer.ZIndex = 21
-TabContainer.Parent = Main
+local PagesContainer = Instance.new("Frame")
+PagesContainer.Name = RandId(8)
+PagesContainer.Size = UDim2.new(1, 0, 1, -72)
+PagesContainer.Position = UDim2.new(0, 0, 0, 71)
+PagesContainer.BackgroundTransparency = 1
+PagesContainer.ClipsDescendants = true
+PagesContainer.ZIndex = 18
+PagesContainer.Parent = MainPanel
 
-local TabList = Instance.new("UIListLayout")
-TabList.Padding = UDim.new(0, 7)
-TabList.Parent = TabContainer
-
--- Content Container
-local Content = Instance.new("Frame")
-Content.Size = UDim2.new(1, -136, 1, -106)
-Content.Position = UDim2.new(0, 126, 0, 102)
-Content.BackgroundTransparency = 1
-Content.ClipsDescendants = true
-Content.ZIndex = 21
-Content.Parent = Main
-
-local TabsData = {
+local TabsMeta = {
     {Name = "Combat", Icon = "⚔"},
     {Name = "Hitbox", Icon = "🎯"},
     {Name = "Visual", Icon = "✦"},
     {Name = "Player", Icon = "◉"},
     {Name = "World",  Icon = "◈"},
     {Name = "Troll",  Icon = "⚡"},
+    {Name = "Setting",Icon = "⚙"},
 }
 
-local TabButtons = {}
-local Pages = {}
-local AllCards = {}
-local CurrentTab = 1
+local TabBtns = {}
+local TabPages = {}
+local CardsList = {}
+local CurrentTabIdx = 1
 
-local function CreateAdvancedCard(parent, text, defaultState, typeCard, callback, extraConfig)
-    local cardHeight = 44
+-- Card chất lỏng có sức căng khi nhấn & dropdown ô nhập thông số bên dưới
+local function MakeLiquidCard(parent, titleText, defaultState, callback, buildSubInputs)
+    local baseH = 42
     local card = Instance.new("Frame")
-    card.Size = UDim2.new(1, 0, 0, cardHeight)
-    card.BackgroundColor3 = Color3.fromRGB(24, 30, 44)
-    card.BackgroundTransparency = 0.4
+    card.Size = UDim2.new(1, -4, 0, baseH)
     card.ClipsDescendants = true
-    card.ZIndex = 22
+    card.ZIndex = 20
     card.Parent = parent
-    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 11)
 
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(0, 180, 255)
-    stroke.Thickness = 1
-    stroke.Transparency = 0.75
-    stroke.Parent = card
+    local cCorner, cStroke = DecorateLiquidGlass(card, 14, 1.15, 0.50)
+    local cScale = Instance.new("UIScale")
+    cScale.Scale = 1
+    cScale.Parent = card
 
-    local mainBtn = Instance.new("TextButton")
-    mainBtn.Size = UDim2.new(1, 0, 0, 44)
-    mainBtn.BackgroundTransparency = 1
-    mainBtn.Text = ""
-    mainBtn.ZIndex = 23
-    mainBtn.Parent = card
+    local hitArea = Instance.new("TextButton")
+    hitArea.Size = UDim2.new(1, -56, 0, baseH)
+    hitArea.BackgroundTransparency = 1
+    hitArea.Text = ""
+    hitArea.ZIndex = 21
+    hitArea.Parent = card
 
-    local label = Instance.new("TextLabel")
-    label.Size = UDim2.new(1, -60, 0, 44)
-    label.Position = UDim2.new(0, 12, 0, 0)
-    label.BackgroundTransparency = 1
-    label.Text = text
-    label.Font = Enum.Font.GothamMedium
-    label.TextSize = 12
-    label.TextColor3 = Color3.fromRGB(230, 235, 250)
-    label.TextXAlignment = Enum.TextXAlignment.Left
-    label.ZIndex = 23
-    label.Parent = card
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -24, 1, 0)
+    lbl.Position = UDim2.new(0, 10, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = titleText .. (buildSubInputs and "  ▾" or "")
+    lbl.Font = Enum.Font.GothamMedium
+    lbl.TextSize = 11
+    lbl.TextColor3 = Color3.fromRGB(240, 246, 255)
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextTruncate = Enum.TextTruncate.AtEnd
+    lbl.ZIndex = 22
+    lbl.Parent = hitArea
 
-    local indicator = Instance.new("TextLabel")
-    indicator.Size = UDim2.new(0, 20, 0, 44)
-    indicator.Position = UDim2.new(1, -75, 0, 0)
-    indicator.BackgroundTransparency = 1
-    indicator.Text = extraConfig and "▼" or ""
-    indicator.Font = Enum.Font.GothamBold
-    indicator.TextSize = 10
-    indicator.TextColor3 = Color3.fromRGB(150, 170, 200)
-    indicator.ZIndex = 23
-    indicator.Parent = card
+    local enabled = defaultState or false
+    local swBg = Instance.new("TextButton")
+    swBg.Size = UDim2.new(0, 42, 0, 22)
+    swBg.Position = UDim2.new(1, -10, 0, 10)
+    swBg.AnchorPoint = Vector2.new(1, 0)
+    swBg.BackgroundColor3 = enabled and Color3.fromRGB(0, 185, 255) or Color3.fromRGB(36, 44, 62)
+    swBg.BackgroundTransparency = 0.25
+    swBg.Text = ""
+    swBg.ZIndex = 22
+    swBg.Parent = card
+    Instance.new("UICorner", swBg).CornerRadius = UDim.new(1, 0)
 
-    local isExpanded = false
-    local containerHeight = 44
+    local swDot = Instance.new("Frame")
+    swDot.Size = UDim2.new(0, 16, 0, 16)
+    swDot.Position = enabled and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
+    swDot.BackgroundColor3 = Color3.new(1, 1, 1)
+    swDot.ZIndex = 23
+    swDot.Parent = swBg
+    Instance.new("UICorner", swDot).CornerRadius = UDim.new(1, 0)
 
-    if typeCard == "Toggle" then
-        local toggleBtn = Instance.new("TextButton")
-        toggleBtn.Size = UDim2.new(0, 36, 0, 20)
-        toggleBtn.Position = UDim2.new(1, -44, 0, 12)
-        toggleBtn.BackgroundColor3 = defaultState and Color3.fromRGB(0, 180, 255) or Color3.fromRGB(42, 48, 64)
-        toggleBtn.Text = ""
-        toggleBtn.ZIndex = 24
-        toggleBtn.Parent = card
-        Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(1, 0)
+    hitArea.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            TweenService:Create(cScale, T_TENSION, {Scale = 1.035}):Play()
+            TweenService:Create(cCorner, T_TENSION, {CornerRadius = UDim.new(0, 19)}):Play()
+            TweenService:Create(cStroke, T_TENSION, {Transparency = 0.05}):Play()
+        end
+    end)
 
-        local enabled = defaultState
-        toggleBtn.MouseButton1Click:Connect(function()
-            enabled = not enabled
-            TweenService:Create(toggleBtn, TweenInfo.new(0.2), {
-                BackgroundColor3 = enabled and Color3.fromRGB(0, 180, 255) or Color3.fromRGB(42, 48, 64)
-            }):Play()
-            pcall(callback, enabled)
-        end)
-    end
+    hitArea.InputEnded:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            TweenService:Create(cScale, T_SPRING, {Scale = 1}):Play()
+            TweenService:Create(cCorner, T_SPRING, {CornerRadius = UDim.new(0, 14)}):Play()
+            TweenService:Create(cStroke, T_SPRING, {Transparency = 0.18}):Play()
+        end
+    end)
 
-    local subContainer = Instance.new("Frame")
-    subContainer.Size = UDim2.new(1, -20, 0, 0)
-    subContainer.Position = UDim2.new(0, 10, 0, 46)
-    subContainer.BackgroundTransparency = 1
-    subContainer.Visible = false
-    subContainer.ZIndex = 23
-    subContainer.Parent = card
-
-    local subList = Instance.new("UIListLayout")
-    subList.Padding = UDim.new(0, 6)
-    subList.Parent = subContainer
-
-    if extraConfig then
-        containerHeight = 44 + extraConfig(subContainer) + 12
-    end
-
-    mainBtn.MouseButton1Click:Connect(function()
-        if not extraConfig then return end
-        isExpanded = not isExpanded
-        subContainer.Visible = true
-        TweenService:Create(card, TweenInfo.new(0.3, Enum.EasingStyle.Quint), {
-            Size = UDim2.new(1, 0, 0, isExpanded and containerHeight or 44)
+    swBg.MouseButton1Click:Connect(function()
+        enabled = not enabled
+        TweenService:Create(swBg, TweenInfo.new(0.22, Enum.EasingStyle.Quint), {
+            BackgroundColor3 = enabled and Color3.fromRGB(0, 185, 255) or Color3.fromRGB(36, 44, 62)
         }):Play()
-        TweenService:Create(indicator, TweenInfo.new(0.3), {
-            Rotation = isExpanded and 180 or 0
+        TweenService:Create(swDot, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Position = enabled and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
+        }):Play()
+        if callback then pcall(callback, enabled) end
+    end)
+
+    local subHolder = Instance.new("Frame")
+    subHolder.Size = UDim2.new(1, -20, 0, 0)
+    subHolder.Position = UDim2.new(0, 10, 0, 44)
+    subHolder.BackgroundTransparency = 1
+    subHolder.Visible = false
+    subHolder.ZIndex = 21
+    subHolder.Parent = card
+
+    local subLayout = Instance.new("UIListLayout")
+    subLayout.Padding = UDim.new(0, 5)
+    subLayout.Parent = subHolder
+
+    local expandedCard = false
+    local fullH = baseH
+    if buildSubInputs then
+        fullH = baseH + buildSubInputs(subHolder) + 12
+    end
+
+    hitArea.MouseButton1Click:Connect(function()
+        if not buildSubInputs then return end
+        expandedCard = not expandedCard
+        subHolder.Visible = true
+        TweenService:Create(card, TweenInfo.new(0.32, Enum.EasingStyle.Quint), {
+            Size = UDim2.new(1, -4, 0, expandedCard and fullH or baseH)
         }):Play()
     end)
 
-    table.insert(AllCards, {Frame = card, Text = text:lower(), Parent = parent})
+    table.insert(CardsList, {Frame = card, Key = titleText:lower(), Page = parent})
     return card
 end
 
-for i, data in ipairs(TabsData) do
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, 0, 0, 38)
-    btn.BackgroundColor3 = Color3.fromRGB(28, 35, 50)
-    btn.BackgroundTransparency = 0.48
-    btn.Text = data.Icon .. "  " .. data.Name
-    btn.Font = Enum.Font.GothamMedium
-    btn.TextSize = 12
-    btn.TextColor3 = Color3.fromRGB(170, 180, 200)
-    btn.AutoButtonColor = false
-    btn.ZIndex = 22
-    btn.Parent = TabContainer
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 11)
+local function MakeSubBox(subParent, hintText, initVal, onCommit)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, 0, 0, 16)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = hintText
+    lbl.TextColor3 = Color3.fromRGB(185, 200, 225)
+    lbl.TextSize = 10
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Font = Enum.Font.Gotham
+    lbl.ZIndex = 22
+    lbl.Parent = subParent
 
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(0, 180, 255)
-    stroke.Thickness = 1.2
-    stroke.Transparency = 1
-    stroke.Parent = btn
+    local box = Instance.new("TextBox")
+    box.Size = UDim2.new(1, 0, 0, 25)
+    box.BackgroundColor3 = Color3.fromRGB(12, 17, 28)
+    box.BackgroundTransparency = 0.25
+    box.Text = tostring(initVal)
+    box.TextColor3 = Color3.new(1, 1, 1)
+    box.TextSize = 11
+    box.Font = Enum.Font.GothamBold
+    box.ZIndex = 22
+    box.Parent = subParent
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 7)
 
-    local page = Instance.new("ScrollingFrame")
-    page.Size = UDim2.new(1, 0, 1, 0)
-    page.BackgroundTransparency = 1
-    page.ScrollBarThickness = 3
-    page.ScrollBarImageColor3 = Color3.fromRGB(0, 180, 255)
-    page.Visible = false
-    page.CanvasSize = UDim2.new(0, 0, 0, 0)
-    page.ZIndex = 22
-    page.Parent = Content
-
-    local list = Instance.new("UIListLayout")
-    list.Padding = UDim.new(0, 7)
-    list.Parent = page
-    list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-        page.CanvasSize = UDim2.new(0, 0, 0, list.AbsoluteContentSize.Y + 15)
+    box.FocusLost:Connect(function()
+        pcall(onCommit, box.Text)
     end)
+    return 46
+end
 
-    if i == 1 then
-        CreateAdvancedCard(page, "Aimbot Lock Head", false, "Toggle", function(v) Settings.Aimbot = v end, function(sub)
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, 0, 0, 18)
-            lbl.BackgroundTransparency = 1
-            lbl.Text = "Độ mượt & FOV Vòng tròn Aim:"
-            lbl.TextColor3 = Color3.fromRGB(180, 190, 210)
-            lbl.TextSize = 11
-            lbl.Font = Enum.Font.Gotham
-            lbl.Parent = sub
+for idx, meta in ipairs(TabsMeta) do
+    local tBtn = Instance.new("TextButton")
+    tBtn.Size = UDim2.new(0, 76, 1, 0)
+    tBtn.Text = meta.Icon .. " " .. meta.Name
+    tBtn.Font = Enum.Font.GothamBold
+    tBtn.TextSize = 10
+    tBtn.TextColor3 = Color3.fromRGB(175, 192, 218)
+    tBtn.AutoButtonColor = false
+    tBtn.ZIndex = 20
+    tBtn.Parent = TopTabsBar
+    local _, tStr = DecorateLiquidGlass(tBtn, 99, 1.1, 0.52)
 
-            local box = Instance.new("TextBox")
-            box.Size = UDim2.new(1, 0, 0, 26)
-            box.BackgroundColor3 = Color3.fromRGB(18, 23, 34)
-            box.Text = tostring(Settings.AimbotFOV)
-            box.TextColor3 = Color3.new(1, 1, 1)
-            box.TextSize = 11
-            box.Font = Enum.Font.GothamMedium
-            box.Parent = sub
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
-            box.FocusLost:Connect(function()
-                local num = tonumber(box.Text)
-                if num then
-                    Settings.AimbotFOV = math.clamp(num, 20, 500)
-                    if FOVCircle then FOVCircle.Radius = Settings.AimbotFOV end
+    local pg = Instance.new("ScrollingFrame")
+    pg.Name = RandId(8)
+    pg.Size = UDim2.new(1, 0, 1, 0)
+    pg.BackgroundTransparency = 1
+    pg.ScrollBarThickness = 2
+    pg.ScrollBarImageColor3 = Color3.fromRGB(130, 220, 255)
+    pg.Visible = (idx == 1)
+    pg.CanvasSize = UDim2.new(0, 0, 0, 0)
+    pg.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    pg.ZIndex = 19
+    pg.Parent = PagesContainer
+
+    local pgLayout = Instance.new("UIListLayout")
+    pgLayout.Padding = UDim.new(0, 7)
+    pgLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    pgLayout.Parent = pg
+
+    if idx == 1 then -- COMBAT
+        MakeLiquidCard(pg, "Aimbot Lock Head", false, function(v) Settings.Aimbot = v end, function(sub)
+            return MakeSubBox(sub, "FOV Vòng tròn Aim (20 - 500):", Settings.AimbotFOV, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.AimbotFOV = math.clamp(n, 20, 500) if FOVCircle then FOVCircle.Radius = Settings.AimbotFOV end end
+            end)
+        end)
+        MakeLiquidCard(pg, "Silent Aim Engine", false, function(v) Settings.SilentAim = v end)
+        MakeLiquidCard(pg, "Auto Clicker / Fast Attack", false, function(v) SetAutoClicker(v) end, function(sub)
+            return MakeSubBox(sub, "Tốc độ Click (giây, 0.01 - 1):", Settings.ClickDelay, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.ClickDelay = math.clamp(n, 0.01, 1) end
+            end)
+        end)
+        MakeLiquidCard(pg, "Target Strafe (Xoay vòng địch)", false, function(v) SetTargetStrafe(v) end)
+        MakeLiquidCard(pg, "TriggerBot (Tự bắn khi rê trúng)", false, function(v) Settings.TriggerBot = v end)
+        MakeLiquidCard(pg, "KillAura (Chém tự động xung quanh)", false, function(v) Settings.KillAura = v end)
+        MakeLiquidCard(pg, "Auto Block (Tự đỡ đòn)", false, function(v) Settings.AutoBlock = v end)
+        MakeLiquidCard(pg, "Fast Attack (Đánh siêu tốc)", false, function(v) Settings.FastAttack = v end)
+        MakeLiquidCard(pg, "Auto Skill Spammer", false, function(v) Settings.AutoSkill = v end)
+        MakeLiquidCard(pg, "Anti Aim / Spinbot Combat", false, function(v) Settings.SpinBot = v end)
+        for c = 11, 20 do MakeLiquidCard(pg, "Combat Module #" .. c, false, function(v) end) end
+
+    elseif idx == 2 then -- HITBOX
+        MakeLiquidCard(pg, "Mở rộng Hitbox Đầu (Head)", false, function(v) Settings.HitboxHead = v end, function(sub)
+            return MakeSubBox(sub, "Kích thước đầu (2 - 50):", Settings.HeadSize, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.HeadSize = math.clamp(n, 2, 50) end
+            end)
+        end)
+        MakeLiquidCard(pg, "Mở rộng Hitbox Thân (Torso)", false, function(v) Settings.HitboxTorso = v end, function(sub)
+            return MakeSubBox(sub, "Kích thước Thân (X, Y, Z):", "4, 6, 4", function(txt)
+                local s = string.split(txt, ",")
+                if #s >= 3 then Settings.TorsoSize = Vector3.new(tonumber(s[1]) or 4, tonumber(s[2]) or 6, tonumber(s[3]) or 4) end
+            end)
+        end)
+        MakeLiquidCard(pg, "Mở rộng Hitbox Vũ Khí / Súng / Melee", false, function(v) Settings.HitboxWeapon = v end, function(sub)
+            return MakeSubBox(sub, "Kích thước Tool/Súng (1 - 30):", Settings.WeaponSize, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.WeaponSize = math.clamp(n, 1, 30) end
+            end)
+        end)
+        MakeLiquidCard(pg, "Mở rộng Hitbox Tay Chân (Limb)", false, function(v) Settings.HitboxLimb = v end)
+        MakeLiquidCard(pg, "Độ trong suốt Hitbox (0.5)", false, function(v) Settings.HitboxTransparent = v and 0.5 or 0 end)
+        MakeLiquidCard(pg, "Team Check Hitbox", false, function(v) Settings.HitboxTeamCheck = v end)
+        MakeLiquidCard(pg, "Auto Update Hitbox Loop", true, function(v) Settings.HitboxAutoUpdate = v end)
+        MakeLiquidCard(pg, "Reset Mọi Hitbox Về Mặc Định", false, function(v)
+            Settings.HitboxHead = false; Settings.HitboxTorso = false; Settings.HitboxWeapon = false; Settings.HitboxLimb = false
+        end)
+        for c = 9, 20 do MakeLiquidCard(pg, "Hitbox mở rộng #" .. c, false, function(v) end) end
+
+    elseif idx == 3 then -- VISUAL
+        MakeLiquidCard(pg, "ESP Box (Khung người chơi)", false, function(v) Settings.ESP = v end, function(sub)
+            return MakeSubBox(sub, "Khoảng cách tối đa ESP (mét):", Settings.ESPMaxDist, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.ESPMaxDist = n end
+            end)
+        end)
+        MakeLiquidCard(pg, "Chams Wallhack Fill Color", false, function(v) Settings.Chams = v end)
+        MakeLiquidCard(pg, "Custom Crosshair (Tâm ngắm)", false, function(v) Settings.CustomCrosshair = v end, function(sub)
+            return MakeSubBox(sub, "Kích thước tâm ngắm (4 - 40):", Settings.CrosshairSize, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.CrosshairSize = math.clamp(n, 4, 40) end
+            end)
+        end)
+        MakeLiquidCard(pg, "Glow Trail (Vệt sáng sau lưng)", false, function(v) SetGlowTrail(v) end)
+        MakeLiquidCard(pg, "Fullbright (Sáng rực bản đồ)", false, function(v) Settings.Fullbright = v end)
+        MakeLiquidCard(pg, "FOV Changer (Đổi góc nhìn)", false, function(v) Settings.FOVChanger = v end, function(sub)
+            return MakeSubBox(sub, "Góc nhìn FOV (50 - 120):", Settings.FOVValue, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.FOVValue = math.clamp(n, 50, 120) end
+            end)
+        end)
+        MakeLiquidCard(pg, "ESP Tracers", false, function(v) Settings.Tracers = v end)
+        MakeLiquidCard(pg, "ESP Head Dot", false, function(v) Settings.ESPHeadDot = v end)
+        MakeLiquidCard(pg, "Night Vision", false, function(v) Settings.NightVision = v end)
+        MakeLiquidCard(pg, "FPS Boost / Giảm lag", false, function(v) Settings.FPSBoost = v end)
+        for c = 11, 20 do MakeLiquidCard(pg, "Visual Effect #" .. c, false, function(v) end) end
+
+    elseif idx == 4 then -- PLAYER
+        MakeLiquidCard(pg, "Speed Walk (Tăng tốc chạy max 500)", false, function(v) Settings.Speed = v; SetSpeed(v) end, function(sub)
+            return MakeSubBox(sub, "Tốc độ chạy (16 - 500):", Settings.SpeedValue, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.SpeedValue = math.clamp(n, 16, 500) end
+            end)
+        end)
+        MakeLiquidCard(pg, "Fly Mode (Bay tự do mượt mà)", false, function(v) SetFly(v) end, function(sub)
+            return MakeSubBox(sub, "Tốc độ bay Fly (5 - 300):", Settings.FlySpeed, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.FlySpeed = math.clamp(n, 5, 300) end
+            end)
+        end)
+        MakeLiquidCard(pg, "Noclip (Đi xuyên tường)", false, function(v) Settings.Noclip = v; SetNoclip(v) end)
+        MakeLiquidCard(pg, "Infinite Jump (Nhảy vô tận)", false, function(v) Settings.InfiniteJump = v end)
+        MakeLiquidCard(pg, "High Jump (Nhảy cao)", false, function(v) Settings.HighJump = v end, function(sub)
+            return MakeSubBox(sub, "Độ cao nhảy (50 - 500):", Settings.JumpPower, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.JumpPower = math.clamp(n, 50, 500) end
+            end)
+        end)
+        MakeLiquidCard(pg, "Bunny Hop (Bhop)", false, function(v) Settings.Bhop = v end)
+        MakeLiquidCard(pg, "Spider Climb (Bám tường)", false, function(v) SetSpiderClimb(v) end)
+        MakeLiquidCard(pg, "Jesus Mode (Đi trên nước)", false, function(v) SetWaterWalk(v) end)
+        MakeLiquidCard(pg, "SpinBot Player", false, function(v) Settings.SpinBot = v end)
+        for c = 10, 20 do MakeLiquidCard(pg, "Player Enhancement #" .. c, false, function(v) end) end
+
+    elseif idx == 5 then -- WORLD
+        MakeLiquidCard(pg, "Touch TP (Chạm đâu Tele đó)", false, function(v) SetTouchTP(v) end)
+        MakeLiquidCard(pg, "Bring NPC / Quái lại gần", false, function(v) SetBringNPC(v) end)
+        MakeLiquidCard(pg, "Gravity Modifier (Chỉnh trọng lực)", false, function(v) Settings.GravityMod = v end, function(sub)
+            return MakeSubBox(sub, "Trọng lực (0 - 500):", Settings.GravityValue, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.GravityValue = math.clamp(n, 0, 500) end
+            end)
+        end)
+        MakeLiquidCard(pg, "Anti Void", false, function(v) Settings.AntiVoid = v end)
+        MakeLiquidCard(pg, "Instant Interact", false, function(v) Settings.InstantInteract = v end)
+        MakeLiquidCard(pg, "Auto Collect Items", false, function(v) Settings.AutoCollectItems = v end)
+        MakeLiquidCard(pg, "Time Changer", false, function(v) Settings.TimeChanger = v end)
+        MakeLiquidCard(pg, "Server Rejoin Nhanh", false, function(v)
+            if v then pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer) end) end
+        end)
+        for c = 9, 20 do MakeLiquidCard(pg, "World Command #" .. c, false, function(v) end) end
+
+    elseif idx == 6 then -- TROLL
+        MakeLiquidCard(pg, "Spam Chat Tự Động", false, function(v) SetChatSpammer(v) end, function(sub)
+            return MakeSubBox(sub, "Nội dung chat spam:", Settings.SpamMessage, function(txt)
+                if txt ~= "" then Settings.SpamMessage = txt end
+            end)
+        end)
+        MakeLiquidCard(pg, "Invisible (Tàng hình)", false, function(v) Settings.Invisible = v end)
+        MakeLiquidCard(pg, "Fling Player Xung Quanh", false, function(v) Settings.FlingMe = v end)
+        MakeLiquidCard(pg, "Sound Audio Spammer", false, function(v) Settings.SoundSpammer = v end)
+        MakeLiquidCard(pg, "Fake Lag Network", false, function(v) Settings.FakeLag = v end)
+        MakeLiquidCard(pg, "Headless Character Effect", false, function(v) Settings.HeadlessMode = v end)
+        MakeLiquidCard(pg, "Emote Dance Spam", false, function(v) Settings.EmoteSpam = v end)
+        MakeLiquidCard(pg, "Rainbow Character Color", false, function(v) Settings.RainbowColor = v end)
+        for c = 9, 20 do MakeLiquidCard(pg, "Troll & Fun #" .. c, false, function(v) end) end
+
+    elseif idx == 7 then -- SETTING
+        MakeLiquidCard(pg, "Đổi kích thước Dynamic Island", false, nil, function(sub)
+            return MakeSubBox(sub, "W, H (mặc định: 520, 440):", "520, 440", function(txt)
+                local s = string.split(txt, ",")
+                if #s >= 2 and isExpanded then
+                    EXPAND_W = math.clamp(tonumber(s[1]) or 520, 380, 760)
+                    EXPAND_H = math.clamp(tonumber(s[2]) or 440, 320, 660)
+                    TweenService:Create(IslandShell, T_SPRING, {
+                        Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H)
+                    }):Play()
                 end
             end)
-            return 52
         end)
-
-        CreateAdvancedCard(page, "Silent Aim Engine", false, "Toggle", function(v) Settings.SilentAim = v end)
-        CreateAdvancedCard(page, "Auto Clicker / Fast Attack", false, "Toggle", function(v) SetAutoClicker(v) end, function(sub)
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, 0, 0, 18)
-            lbl.BackgroundTransparency = 1
-            lbl.Text = "Tốc độ Click (giây):"
-            lbl.TextColor3 = Color3.fromRGB(180, 190, 210)
-            lbl.TextSize = 11
-            lbl.Font = Enum.Font.Gotham
-            lbl.Parent = sub
-
-            local box = Instance.new("TextBox")
-            box.Size = UDim2.new(1, 0, 0, 26)
-            box.BackgroundColor3 = Color3.fromRGB(18, 23, 34)
-            box.Text = tostring(Settings.ClickDelay)
-            box.TextColor3 = Color3.new(1, 1, 1)
-            box.TextSize = 11
-            box.Font = Enum.Font.GothamMedium
-            box.Parent = sub
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
-            box.FocusLost:Connect(function()
-                local num = tonumber(box.Text)
-                if num then Settings.ClickDelay = math.clamp(num, 0.01, 1) end
-            end)
-            return 52
+        MakeLiquidCard(pg, "Xoá Giao Diện (Unload UI)", false, function(v)
+            if v then pcall(function() ScreenGui:Destroy() end) end
         end)
-        CreateAdvancedCard(page, "Target Strafe (Xoay vòng địch)", false, "Toggle", function(v) SetTargetStrafe(v) end)
-        CreateAdvancedCard(page, "TriggerBot (Tự bắn khi rê trúng)", false, "Toggle", function(v) Settings.TriggerBot = v end)
-        CreateAdvancedCard(page, "KillAura (Chém tự động xung quanh)", false, "Toggle", function(v) Settings.KillAura = v end)
-        CreateAdvancedCard(page, "Auto Block (Tự đỡ đòn)", false, "Toggle", function(v) Settings.AutoBlock = v end)
-        CreateAdvancedCard(page, "Fast Attack (Đánh siêu tốc)", false, "Toggle", function(v) Settings.FastAttack = v end)
-        CreateAdvancedCard(page, "Auto Skill Spammer", false, "Toggle", function(v) Settings.AutoSkill = v end)
-        CreateAdvancedCard(page, "Hitbox Expansion Extra", false, "Toggle", function(v) Settings.HitboxHead = v end)
-        CreateAdvancedCard(page, "Anti Aim / Spinbot Combat", false, "Toggle", function(v) Settings.SpinBot = v end)
-        for c = 12, 20 do
-            CreateAdvancedCard(page, "Combat Module #" .. c, false, "Toggle", function(v) end)
-        end
-
-    elseif i == 2 then
-        CreateAdvancedCard(page, "Mở rộng Hitbox Đầu (Head)", false, "Toggle", function(v) Settings.HitboxHead = v end, function(sub)
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, 0, 0, 18)
-            lbl.BackgroundTransparency = 1
-            lbl.Text = "Kích thước đầu (Max 50):"
-            lbl.TextColor3 = Color3.fromRGB(180, 190, 210)
-            lbl.TextSize = 11
-            lbl.Font = Enum.Font.Gotham
-            lbl.Parent = sub
-
-            local box = Instance.new("TextBox")
-            box.Size = UDim2.new(1, 0, 0, 26)
-            box.BackgroundColor3 = Color3.fromRGB(18, 23, 34)
-            box.Text = tostring(Settings.HeadSize)
-            box.TextColor3 = Color3.new(1, 1, 1)
-            box.TextSize = 11
-            box.Font = Enum.Font.GothamMedium
-            box.Parent = sub
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
-            box.FocusLost:Connect(function()
-                local num = tonumber(box.Text)
-                if num then Settings.HeadSize = math.clamp(num, 2, 50) end
-            end)
-            return 52
-        end)
-
-        CreateAdvancedCard(page, "Mở rộng Hitbox Thân (Torso)", false, "Toggle", function(v) Settings.HitboxTorso = v end, function(sub)
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, 0, 0, 18)
-            lbl.BackgroundTransparency = 1
-            lbl.Text = "Kích thước Thân (X, Y, Z):"
-            lbl.TextColor3 = Color3.fromRGB(180, 190, 210)
-            lbl.TextSize = 11
-            lbl.Font = Enum.Font.Gotham
-            lbl.Parent = sub
-
-            local box = Instance.new("TextBox")
-            box.Size = UDim2.new(1, 0, 0, 26)
-            box.BackgroundColor3 = Color3.fromRGB(18, 23, 34)
-            box.Text = "4, 6, 4"
-            box.TextColor3 = Color3.new(1, 1, 1)
-            box.TextSize = 11
-            box.Font = Enum.Font.GothamMedium
-            box.Parent = sub
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
-            box.FocusLost:Connect(function()
-                local s = string.split(box.Text, ",")
-                if #s >= 3 then
-                    Settings.TorsoSize = Vector3.new(tonumber(s[1]) or 4, tonumber(s[2]) or 6, tonumber(s[3]) or 4)
-                end
-            end)
-            return 52
-        end)
-
-        CreateAdvancedCard(page, "Mở rộng Hitbox Vũ Khí / Súng / Melee", false, "Toggle", function(v) Settings.HitboxWeapon = v end, function(sub)
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, 0, 0, 18)
-            lbl.BackgroundTransparency = 1
-            lbl.Text = "Kích thước Tool/Súng:"
-            lbl.TextColor3 = Color3.fromRGB(180, 190, 210)
-            lbl.TextSize = 11
-            lbl.Font = Enum.Font.Gotham
-            lbl.Parent = sub
-
-            local box = Instance.new("TextBox")
-            box.Size = UDim2.new(1, 0, 0, 26)
-            box.BackgroundColor3 = Color3.fromRGB(18, 23, 34)
-            box.Text = tostring(Settings.WeaponSize)
-            box.TextColor3 = Color3.new(1, 1, 1)
-            box.TextSize = 11
-            box.Font = Enum.Font.GothamMedium
-            box.Parent = sub
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
-            box.FocusLost:Connect(function()
-                local num = tonumber(box.Text)
-                if num then Settings.WeaponSize = math.clamp(num, 1, 30) end
-            end)
-            return 52
-        end)
-
-        CreateAdvancedCard(page, "Mở rộng Hitbox Tay Chân (Limb)", false, "Toggle", function(v) Settings.HitboxLimb = v end)
-        CreateAdvancedCard(page, "Độ trong suốt Hitbox (Transparency)", false, "Toggle", function(v) Settings.HitboxTransparent = v and 0.5 or 0 end)
-        CreateAdvancedCard(page, "Team Check Hitbox (Bỏ qua đồng đội)", false, "Toggle", function(v) Settings.HitboxTeamCheck = v end)
-        CreateAdvancedCard(page, "Auto Update Hitbox Loop", true, "Toggle", function(v) Settings.HitboxAutoUpdate = v end)
-        CreateAdvancedCard(page, "Reset Mọi Hitbox Về Mặc Định", false, "Toggle", function(v)
-            Settings.HitboxHead = false
-            Settings.HitboxTorso = false
-            Settings.HitboxWeapon = false
-            Settings.HitboxLimb = false
-        end)
-        for c = 9, 20 do
-            CreateAdvancedCard(page, "Hitbox mở rộng #" .. c, false, "Toggle", function(v) end)
-        end
-
-    elseif i == 3 then
-        CreateAdvancedCard(page, "ESP Box (Khung người chơi)", false, "Toggle", function(v) Settings.ESP = v end, function(sub)
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, 0, 0, 18)
-            lbl.BackgroundTransparency = 1
-            lbl.Text = "Khoảng cách tối đa ESP (mét):"
-            lbl.TextColor3 = Color3.fromRGB(180, 190, 210)
-            lbl.TextSize = 11
-            lbl.Font = Enum.Font.Gotham
-            lbl.Parent = sub
-
-            local box = Instance.new("TextBox")
-            box.Size = UDim2.new(1, 0, 0, 26)
-            box.BackgroundColor3 = Color3.fromRGB(18, 23, 34)
-            box.Text = tostring(Settings.ESPMaxDist)
-            box.TextColor3 = Color3.new(1, 1, 1)
-            box.TextSize = 11
-            box.Font = Enum.Font.GothamMedium
-            box.Parent = sub
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
-            box.FocusLost:Connect(function()
-                local num = tonumber(box.Text)
-                if num then Settings.ESPMaxDist = num end
-            end)
-            return 52
-        end)
-
-        CreateAdvancedCard(page, "Chams Wallhack Fill Color", false, "Toggle", function(v) Settings.Chams = v end)
-        CreateAdvancedCard(page, "Custom Crosshair (Tâm ngắm)", false, "Toggle", function(v) Settings.CustomCrosshair = v end, function(sub)
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, 0, 0, 18)
-            lbl.BackgroundTransparency = 1
-            lbl.Text = "Kích thước tâm ngắm:"
-            lbl.TextColor3 = Color3.fromRGB(180, 190, 210)
-            lbl.TextSize = 11
-            lbl.Font = Enum.Font.Gotham
-            lbl.Parent = sub
-
-            local box = Instance.new("TextBox")
-            box.Size = UDim2.new(1, 0, 0, 26)
-            box.BackgroundColor3 = Color3.fromRGB(18, 23, 34)
-            box.Text = tostring(Settings.CrosshairSize)
-            box.TextColor3 = Color3.new(1, 1, 1)
-            box.TextSize = 11
-            box.Font = Enum.Font.GothamMedium
-            box.Parent = sub
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
-            box.FocusLost:Connect(function()
-                local num = tonumber(box.Text)
-                if num then Settings.CrosshairSize = math.clamp(num, 4, 40) end
-            end)
-            return 52
-        end)
-
-        CreateAdvancedCard(page, "Glow Trail (Vệt sáng sau lưng)", false, "Toggle", function(v) SetGlowTrail(v) end)
-        CreateAdvancedCard(page, "Fullbright (Sáng rực bản đồ)", false, "Toggle", function(v) Settings.Fullbright = v end)
-        CreateAdvancedCard(page, "FOV Changer (Đổi góc nhìn)", false, "Toggle", function(v) Settings.FOVChanger = v end, function(sub)
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, 0, 0, 18)
-            lbl.BackgroundTransparency = 1
-            lbl.Text = "Góc nhìn FOV (70 - 120):"
-            lbl.TextColor3 = Color3.fromRGB(180, 190, 210)
-            lbl.TextSize = 11
-            lbl.Font = Enum.Font.Gotham
-            lbl.Parent = sub
-
-            local box = Instance.new("TextBox")
-            box.Size = UDim2.new(1, 0, 0, 26)
-            box.BackgroundColor3 = Color3.fromRGB(18, 23, 34)
-            box.Text = tostring(Settings.FOVValue)
-            box.TextColor3 = Color3.new(1, 1, 1)
-            box.TextSize = 11
-            box.Font = Enum.Font.GothamMedium
-            box.Parent = sub
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
-            box.FocusLost:Connect(function()
-                local num = tonumber(box.Text)
-                if num then Settings.FOVValue = math.clamp(num, 50, 120) end
-            end)
-            return 52
-        end)
-        for c = 7, 20 do
-            CreateAdvancedCard(page, "Visual Effect #" .. c, false, "Toggle", function(v) end)
-        end
-
-    elseif i == 4 then
-        CreateAdvancedCard(page, "Speed Walk (Tăng tốc chạy max 500)", false, "Toggle", function(v) Settings.Speed = v SetSpeed(v) end, function(sub)
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, 0, 0, 18)
-            lbl.BackgroundTransparency = 1
-            lbl.Text = "Tốc độ chạy (16 - 500):"
-            lbl.TextColor3 = Color3.fromRGB(180, 190, 210)
-            lbl.TextSize = 11
-            lbl.Font = Enum.Font.Gotham
-            lbl.Parent = sub
-
-            local box = Instance.new("TextBox")
-            box.Size = UDim2.new(1, 0, 0, 26)
-            box.BackgroundColor3 = Color3.fromRGB(18, 23, 34)
-            box.Text = tostring(Settings.SpeedValue)
-            box.TextColor3 = Color3.new(1, 1, 1)
-            box.TextSize = 11
-            box.Font = Enum.Font.GothamMedium
-            box.Parent = sub
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
-            box.FocusLost:Connect(function()
-                local num = tonumber(box.Text)
-                if num then Settings.SpeedValue = math.clamp(num, 16, 500) end
-            end)
-            return 52
-        end)
-
-        CreateAdvancedCard(page, "Fly Mode (Bay tự do mượt mà)", false, "Toggle", function(v) SetFly(v) end, function(sub)
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, 0, 0, 18)
-            lbl.BackgroundTransparency = 1
-            lbl.Text = "Tốc độ bay Fly (10 - 300):"
-            lbl.TextColor3 = Color3.fromRGB(180, 190, 210)
-            lbl.TextSize = 11
-            lbl.Font = Enum.Font.Gotham
-            lbl.Parent = sub
-
-            local box = Instance.new("TextBox")
-            box.Size = UDim2.new(1, 0, 0, 26)
-            box.BackgroundColor3 = Color3.fromRGB(18, 23, 34)
-            box.Text = tostring(Settings.FlySpeed)
-            box.TextColor3 = Color3.new(1, 1, 1)
-            box.TextSize = 11
-            box.Font = Enum.Font.GothamMedium
-            box.Parent = sub
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
-            box.FocusLost:Connect(function()
-                local num = tonumber(box.Text)
-                if num then Settings.FlySpeed = math.clamp(num, 5, 300) end
-            end)
-            return 52
-        end)
-
-        CreateAdvancedCard(page, "Noclip (Đi xuyên tường)", false, "Toggle", function(v) Settings.Noclip = v SetNoclip(v) end)
-        CreateAdvancedCard(page, "Infinite Jump (Nhảy vô tận không rơi)", false, "Toggle", function(v) Settings.InfiniteJump = v end)
-        CreateAdvancedCard(page, "High Jump (Nhảy cao)", false, "Toggle", function(v) Settings.HighJump = v end, function(sub)
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, 0, 0, 18)
-            lbl.BackgroundTransparency = 1
-            lbl.Text = "Độ cao nhảy (50 - 500):"
-            lbl.TextColor3 = Color3.fromRGB(180, 190, 210)
-            lbl.TextSize = 11
-            lbl.Font = Enum.Font.Gotham
-            lbl.Parent = sub
-
-            local box = Instance.new("TextBox")
-            box.Size = UDim2.new(1, 0, 0, 26)
-            box.BackgroundColor3 = Color3.fromRGB(18, 23, 34)
-            box.Text = tostring(Settings.JumpPower)
-            box.TextColor3 = Color3.new(1, 1, 1)
-            box.TextSize = 11
-            box.Font = Enum.Font.GothamMedium
-            box.Parent = sub
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
-            box.FocusLost:Connect(function()
-                local num = tonumber(box.Text)
-                if num then Settings.JumpPower = math.clamp(num, 50, 500) end
-            end)
-            return 52
-        end)
-
-        CreateAdvancedCard(page, "Bunny Hop (Nhảy liên tục Bhop)", false, "Toggle", function(v) Settings.Bhop = v end)
-        CreateAdvancedCard(page, "Spider Climb (Bám tường trèo thẳng)", false, "Toggle", function(v) SetSpiderClimb(v) end)
-        CreateAdvancedCard(page, "Jesus Mode (Đi trên mặt nước)", false, "Toggle", function(v) SetWaterWalk(v) end)
-        CreateAdvancedCard(page, "SpinBot Player Tấu Hài", false, "Toggle", function(v) Settings.SpinBot = v end)
-        for c = 10, 20 do
-            CreateAdvancedCard(page, "Player Enhancement #" .. c, false, "Toggle", function(v) end)
-        end
-
-    elseif i == 5 then
-        CreateAdvancedCard(page, "Touch TP (Chạm đâu Tele đó)", false, "Toggle", function(v) SetTouchTP(v) end)
-        CreateAdvancedCard(page, "Bring NPC / Quái lại gần", false, "Toggle", function(v) SetBringNPC(v) end)
-        CreateAdvancedCard(page, "Gravity Modifier (Chỉnh trọng lực)", false, "Toggle", function(v) Settings.GravityMod = v end, function(sub)
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, 0, 0, 18)
-            lbl.BackgroundTransparency = 1
-            lbl.Text = "Trọng lực (0 - 500):"
-            lbl.TextColor3 = Color3.fromRGB(180, 190, 210)
-            lbl.TextSize = 11
-            lbl.Font = Enum.Font.Gotham
-            lbl.Parent = sub
-
-            local box = Instance.new("TextBox")
-            box.Size = UDim2.new(1, 0, 0, 26)
-            box.BackgroundColor3 = Color3.fromRGB(18, 23, 34)
-            box.Text = tostring(Settings.GravityValue)
-            box.TextColor3 = Color3.new(1, 1, 1)
-            box.TextSize = 11
-            box.Font = Enum.Font.GothamMedium
-            box.Parent = sub
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
-            box.FocusLost:Connect(function()
-                local num = tonumber(box.Text)
-                if num then Settings.GravityValue = math.clamp(num, 0, 500) end
-            end)
-            return 52
-        end)
-
-        CreateAdvancedCard(page, "Anti Void (Chống rơi xuống vực sâu)", false, "Toggle", function(v) Settings.AntiVoid = v end)
-        CreateAdvancedCard(page, "Instant Interact (Tương tác tức thì)", false, "Toggle", function(v) Settings.InstantInteract = v end)
-        CreateAdvancedCard(page, "Auto Collect Items (Nhặt item tự động)", false, "Toggle", function(v) Settings.AutoCollectItems = v end)
-        CreateAdvancedCard(page, "Time Changer (Chỉnh giờ thế giới)", false, "Toggle", function(v) Settings.TimeChanger = v end)
-        CreateAdvancedCard(page, "Server Rejoin Nhanh", false, "Toggle", function(v)
-            pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer) end)
-        end)
-        for c = 9, 20 do
-            CreateAdvancedCard(page, "World Command #" .. c, false, "Toggle", function(v) end)
-        end
-
-    elseif i == 6 then
-        CreateAdvancedCard(page, "Spam Chat Tự Động", false, "Toggle", function(v) SetChatSpammer(v) end, function(sub)
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, 0, 0, 18)
-            lbl.BackgroundTransparency = 1
-            lbl.Text = "Nội dung chat spam:"
-            lbl.TextColor3 = Color3.fromRGB(180, 190, 210)
-            lbl.TextSize = 11
-            lbl.Font = Enum.Font.Gotham
-            lbl.Parent = sub
-
-            local box = Instance.new("TextBox")
-            box.Size = UDim2.new(1, 0, 0, 26)
-            box.BackgroundColor3 = Color3.fromRGB(18, 23, 34)
-            box.Text = Settings.SpamMessage
-            box.TextColor3 = Color3.new(1, 1, 1)
-            box.TextSize = 11
-            box.Font = Enum.Font.GothamMedium
-            box.Parent = sub
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
-            box.FocusLost:Connect(function()
-                if box.Text ~= "" then Settings.SpamMessage = box.Text end
-            end)
-            return 52
-        end)
-
-        CreateAdvancedCard(page, "Invisible (Tàng hình toàn diện)", false, "Toggle", function(v) Settings.Invisible = v end)
-        CreateAdvancedCard(page, "Fling Player Xung Quanh", false, "Toggle", function(v) Settings.FlingMe = v end)
-        CreateAdvancedCard(page, "Sound Audio Spammer", false, "Toggle", function(v) Settings.SoundSpammer = v end)
-        CreateAdvancedCard(page, "Fake Lag Network Troll", false, "Toggle", function(v) Settings.FakeLag = v end)
-        CreateAdvancedCard(page, "Headless Character Effect", false, "Toggle", function(v) Settings.HeadlessMode = v end)
-        CreateAdvancedCard(page, "Emote Dance Spam", false, "Toggle", function(v) Settings.EmoteSpam = v end)
-        CreateAdvancedCard(page, "Rainbow Character Color", false, "Toggle", function(v) Settings.RainbowColor = v end)
-        for c = 9, 20 do
-            CreateAdvancedCard(page, "Troll & Fun #" .. c, false, "Toggle", function(v) end)
-        end
+        for c = 3, 15 do MakeLiquidCard(pg, "Cài đặt hệ thống #" .. c, false, function(v) end) end
     end
 
-    TabButtons[i] = {Button = btn, Stroke = stroke}
-    Pages[i] = page
+    table.insert(TabBtns, {btn = tBtn, stroke = tStr})
+    table.insert(TabPages, pg)
 end
 
-local function SwitchTab(index)
-    if CurrentTab == index then return end
-    local old = TabButtons[CurrentTab]
-    local new = TabButtons[index]
+local function SelectTab(newIdx)
+    if newIdx == CurrentTabIdx then return end
+    local prev = TabBtns[CurrentTabIdx]
+    local curr = TabBtns[newIdx]
 
-    TweenService:Create(old.Button, TweenInfo.new(0.28, Enum.EasingStyle.Quint), {
-        Size = UDim2.new(1, 0, 0, 38),
-        BackgroundTransparency = 0.48,
-        TextColor3 = Color3.fromRGB(170, 180, 200)
+    TweenService:Create(prev.btn, TweenInfo.new(0.24, Enum.EasingStyle.Quint), {
+        Size = UDim2.new(0, 76, 1, 0),
+        BackgroundTransparency = 0.52,
+        TextColor3 = Color3.fromRGB(175, 192, 218)
     }):Play()
-    TweenService:Create(old.Stroke, TweenInfo.new(0.22), {Transparency = 1}):Play()
+    TweenService:Create(prev.stroke, TweenInfo.new(0.2), {Transparency = 0.35}):Play()
 
-    TweenService:Create(new.Button, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-        Size = UDim2.new(1, 0, 0, 48),
-        BackgroundTransparency = 0.18,
+    TweenService:Create(curr.btn, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Size = UDim2.new(0, 88, 1, 0),
+        BackgroundTransparency = 0.24,
         TextColor3 = Color3.new(1, 1, 1)
     }):Play()
-    TweenService:Create(new.Stroke, TweenInfo.new(0.25), {Transparency = 0.2}):Play()
+    TweenService:Create(curr.stroke, TweenInfo.new(0.24), {Transparency = 0.05}):Play()
 
-    Pages[CurrentTab].Visible = false
-    Pages[index].Visible = true
-    CurrentTab = index
-    SearchBox.Text = ""
+    TabPages[CurrentTabIdx].Visible = false
+    TabPages[newIdx].Visible = true
+    CurrentTabIdx = newIdx
+    SearchInput.Text = ""
 end
 
-for i, data in ipairs(TabButtons) do
-    data.Button.MouseButton1Click:Connect(function()
-        SwitchTab(i)
+for i, item in ipairs(TabBtns) do
+    item.btn.MouseButton1Click:Connect(function()
+        SelectTab(i)
     end)
 end
+TabBtns[1].btn.Size = UDim2.new(0, 88, 1, 0)
+TabBtns[1].btn.BackgroundTransparency = 0.24
+TabBtns[1].btn.TextColor3 = Color3.new(1, 1, 1)
+TabBtns[1].stroke.Transparency = 0.05
 
-TabButtons[1].Button.Size = UDim2.new(1, 0, 0, 48)
-TabButtons[1].Button.BackgroundTransparency = 0.18
-TabButtons[1].Button.TextColor3 = Color3.new(1, 1, 1)
-TabButtons[1].Stroke.Transparency = 0.2
-Pages[1].Visible = true
-
-SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
-    local keyword = SearchBox.Text:lower()
-    for _, item in ipairs(AllCards) do
-        if item.Parent.Visible then
-            local match = keyword == "" or item.Text:find(keyword)
-            item.Frame.Visible = match
+SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
+    local q = string.lower(SearchInput.Text)
+    for _, entry in ipairs(CardsList) do
+        if entry.Page.Visible then
+            entry.Frame.Visible = (q == "" or string.find(entry.Key, q, 1, true) ~= nil)
         end
     end
 end)
 
 --==============================================================================--
---          MENU DOORS GỌN CHUYỂN ĐỔI MƯỢT (ESP CỬA ĐÚNG + ITEM + QUÁI)         --
+--       MODULE DOORS TRONG CÙNG DYNAMIC ISLAND (ESP CỬA ĐÚNG + ITEM + QUÁI)   --
 --==============================================================================--
-local DoorsFrame = Instance.new("Frame")
-DoorsFrame.Name = RandName(8)
-DoorsFrame.Size = UDim2.new(0, 420, 0, 360)
-DoorsFrame.Position = UDim2.new(0.5, -210, 0.5, -180)
-DoorsFrame.BackgroundColor3 = Color3.fromRGB(15, 19, 28)
-DoorsFrame.BackgroundTransparency = 0.22
-DoorsFrame.Visible = false
-DoorsFrame.ClipsDescendants = true
-DoorsFrame.ZIndex = 20
-DoorsFrame.Parent = ScreenGui
-Instance.new("UICorner", DoorsFrame).CornerRadius = UDim.new(0, 18)
+local DoorsPanel = Instance.new("ScrollingFrame")
+DoorsPanel.Name = RandId(8)
+DoorsPanel.Size = UDim2.new(1, 0, 1, -40)
+DoorsPanel.Position = UDim2.new(0, 0, 0, 40)
+DoorsPanel.BackgroundTransparency = 1
+DoorsPanel.ScrollBarThickness = 2
+DoorsPanel.ScrollBarImageColor3 = Color3.fromRGB(130, 220, 255)
+DoorsPanel.CanvasSize = UDim2.new(0, 0, 0, 0)
+DoorsPanel.AutomaticCanvasSize = Enum.AutomaticSize.Y
+DoorsPanel.Visible = false
+DoorsPanel.ZIndex = 18
+DoorsPanel.Parent = ContentHost
 
-local DoorsStroke = Instance.new("UIStroke")
-DoorsStroke.Color = Color3.fromRGB(95, 225, 255)
-DoorsStroke.Thickness = 1.5
-DoorsStroke.Transparency = 0.35
-DoorsStroke.Parent = DoorsFrame
-
-local DoorsHeader = Instance.new("Frame")
-DoorsHeader.Size = UDim2.new(1, 0, 0, 44)
-DoorsHeader.BackgroundColor3 = Color3.fromRGB(10, 13, 20)
-DoorsHeader.BackgroundTransparency = 0.3
-DoorsHeader.ZIndex = 21
-DoorsHeader.Parent = DoorsFrame
-Instance.new("UICorner", DoorsHeader).CornerRadius = UDim.new(0, 18)
-
-local DoorsTitle = Instance.new("TextLabel")
-DoorsTitle.Size = UDim2.new(1, -110, 1, 0)
-DoorsTitle.Position = UDim2.new(0, 14, 0, 0)
-DoorsTitle.BackgroundTransparency = 1
-DoorsTitle.Text = "DOORS MODULE // ESP & ALERT"
-DoorsTitle.Font = Enum.Font.GothamBold
-DoorsTitle.TextSize = 13
-DoorsTitle.TextColor3 = Color3.fromRGB(240, 248, 255)
-DoorsTitle.TextXAlignment = Enum.TextXAlignment.Left
-DoorsTitle.ZIndex = 22
-DoorsTitle.Parent = DoorsHeader
-
-local DoorsBackBtn = Instance.new("TextButton")
-DoorsBackBtn.Size = UDim2.new(0, 86, 0, 28)
-DoorsBackBtn.Position = UDim2.new(1, -96, 0.5, -14)
-DoorsBackBtn.BackgroundColor3 = Color3.fromRGB(0, 165, 255)
-DoorsBackBtn.BackgroundTransparency = 0.25
-DoorsBackBtn.Text = "← Zaka v3"
-DoorsBackBtn.Font = Enum.Font.GothamBold
-DoorsBackBtn.TextSize = 11
-DoorsBackBtn.TextColor3 = Color3.new(1, 1, 1)
-DoorsBackBtn.ZIndex = 22
-DoorsBackBtn.Parent = DoorsHeader
-Instance.new("UICorner", DoorsBackBtn).CornerRadius = UDim.new(1, 0)
-
-local DoorsListHolder = Instance.new("ScrollingFrame")
-DoorsListHolder.Size = UDim2.new(1, -24, 1, -56)
-DoorsListHolder.Position = UDim2.new(0, 12, 0, 50)
-DoorsListHolder.BackgroundTransparency = 1
-DoorsListHolder.ScrollBarThickness = 2
-DoorsListHolder.CanvasSize = UDim2.new(0, 0, 0, 0)
-DoorsListHolder.AutomaticCanvasSize = Enum.AutomaticSize.Y
-DoorsListHolder.ZIndex = 21
-DoorsListHolder.Parent = DoorsFrame
-
-local DoorsLayout = Instance.new("UIListLayout")
-DoorsLayout.Padding = UDim.new(0, 8)
-DoorsLayout.Parent = DoorsListHolder
+local DoorsListLayout = Instance.new("UIListLayout")
+DoorsListLayout.Padding = UDim.new(0, 7)
+DoorsListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+DoorsListLayout.Parent = DoorsPanel
 
 local espFolder = Instance.new("Folder")
-espFolder.Name = RandName(10)
+espFolder.Name = RandId(10)
 espFolder.Parent = ScreenGui
 
-local doorEspActive = false
-local itemEspActive = false
-local entityEspActive = false
-local entityAlertActive = false
-local seenEntities = {}
+local doorEspOn, itemEspOn, entityEspOn, entityAlertOn = false, false, false, false
+local alertedMobs = {}
 
-local function ClearCategoryEsp(cat)
+local function ClearEspByCat(cat)
     for _, ch in ipairs(espFolder:GetChildren()) do
         if ch:GetAttribute("Cat") == cat then
             pcall(function() ch:Destroy() end)
@@ -1672,22 +1569,22 @@ local function ClearCategoryEsp(cat)
     end
 end
 
-local function TagTarget(modelOrPart, anchor, labelStr, col, cat)
-    if not modelOrPart or not anchor or not anchor.Parent then return end
-    if modelOrPart:FindFirstChild("_ZK_ESP_") then return end
+local function TagEspObject(target, anchor, txt, col, cat)
+    if not target or not anchor or not anchor.Parent then return end
+    if target:FindFirstChild("_ZK_LIQ_ESP_") then return end
 
     local hl = Instance.new("Highlight")
-    hl.Name = "_ZK_ESP_"
+    hl.Name = "_ZK_LIQ_ESP_"
     hl.FillColor = col
     hl.OutlineColor = Color3.new(1, 1, 1)
     hl.FillTransparency = 0.55
     hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    hl.Adornee = modelOrPart
+    hl.Adornee = target
     hl:SetAttribute("Cat", cat)
     hl.Parent = espFolder
 
     local bb = Instance.new("BillboardGui")
-    bb.Size = UDim2.new(0, 114, 0, 20)
+    bb.Size = UDim2.new(0, 112, 0, 20)
     bb.StudsOffset = Vector3.new(0, 2.2, 0)
     bb.AlwaysOnTop = true
     bb.Adornee = anchor
@@ -1696,9 +1593,9 @@ local function TagTarget(modelOrPart, anchor, labelStr, col, cat)
 
     local lbl = Instance.new("TextLabel")
     lbl.Size = UDim2.new(1, 0, 1, 0)
-    lbl.BackgroundColor3 = Color3.fromRGB(12, 16, 26)
-    lbl.BackgroundTransparency = 0.3
-    lbl.Text = labelStr
+    lbl.BackgroundColor3 = Color3.fromRGB(14, 19, 30)
+    lbl.BackgroundTransparency = 0.32
+    lbl.Text = txt
     lbl.Font = Enum.Font.GothamBold
     lbl.TextSize = 9.5
     lbl.TextColor3 = col
@@ -1706,22 +1603,22 @@ local function TagTarget(modelOrPart, anchor, labelStr, col, cat)
     Instance.new("UICorner", lbl).CornerRadius = UDim.new(1, 0)
 end
 
-local USABLE_ITEMS = {
+local USABLE_DOOR_ITEMS = {
     Key = true, KeyObtain = true, Lockpick = true, Lighter = true,
     Flashlight = true, Vitamins = true, Battery = true, Crucifix = true,
     SkeletonKey = true, Bandage = true, Shakelight = true, LaserPointer = true
 }
 
-local function IsUsableItem(inst)
-    if not inst or not inst.Parent then return false end
-    if USABLE_ITEMS[inst.Name] or inst:IsA("Tool") then return true end
-    local low = string.lower(inst.Name)
+local function IsUsableItem(obj)
+    if not obj or not obj.Parent then return false end
+    if USABLE_DOOR_ITEMS[obj.Name] or obj:IsA("Tool") then return true end
+    local low = string.lower(obj.Name)
     if string.find(low, "shelf") or string.find(low, "book") or string.find(low, "drawer")
         or string.find(low, "cabinet") or string.find(low, "table") or string.find(low, "chair")
         or string.find(low, "decor") or string.find(low, "curtain") then
         return false
     end
-    if inst:FindFirstChildWhichIsA("ProximityPrompt", true) or inst:FindFirstChildWhichIsA("ClickDetector", true) then
+    if obj:FindFirstChildWhichIsA("ProximityPrompt", true) or obj:FindFirstChildWhichIsA("ClickDetector", true) then
         if string.find(low, "key") or string.find(low, "light") or string.find(low, "battery")
             or string.find(low, "vitamin") or string.find(low, "lockpick") or string.find(low, "crucifix") then
             return true
@@ -1730,7 +1627,7 @@ local function IsUsableItem(inst)
     return false
 end
 
-local MONSTERS = {
+local DOOR_MOBS = {
     RushMoving = "Rush", AmbushMoving = "Ambush", Eyes = "Eyes",
     SeekMoving = "Seek", Screech = "Screech", Dupe = "Dupe",
     FigureRig = "Figure", Halt = "Halt"
@@ -1742,304 +1639,287 @@ task.spawn(function()
             local rooms = Workspace:FindFirstChild("CurrentRooms")
             local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
 
-            if doorEspActive and rooms then
-                ClearCategoryEsp("door")
-                local topNum, topRoom = -1, nil
+            if doorEspOn and rooms then
+                ClearEspByCat("door")
+                local highest, targetRoom = -1, nil
                 for _, r in ipairs(rooms:GetChildren()) do
                     local n = tonumber(r.Name)
-                    if n and n > topNum then topNum = n topRoom = r end
+                    if n and n > highest then highest = n; targetRoom = r end
                 end
-                if topRoom and topRoom:FindFirstChild("Door") then
-                    local dm = topRoom.Door
+                if targetRoom and targetRoom:FindFirstChild("Door") then
+                    local dm = targetRoom.Door
                     local part = (dm:IsA("Model") and dm.PrimaryPart) or dm:FindFirstChildWhichIsA("BasePart", true)
                     if part then
-                        local distText = root and string.format("Cửa #%d (%dm)", topNum + 1, math.floor((part.Position - root.Position).Magnitude / 3.5)) or string.format("Cửa #%d", topNum + 1)
-                        TagTarget(dm, part, distText, Color3.fromRGB(90, 235, 165), "door")
+                        local dStr = root and string.format("Cửa #%d (%dm)", highest + 1, math.floor((part.Position - root.Position).Magnitude / 3.5)) or string.format("Cửa #%d", highest + 1)
+                        TagEspObject(dm, part, dStr, Color3.fromRGB(95, 235, 165), "door")
                     end
                 end
             else
-                ClearCategoryEsp("door")
+                ClearEspByCat("door")
             end
 
-            if itemEspActive and rooms then
-                ClearCategoryEsp("item")
-                for _, d in ipairs(rooms:GetDescendants()) do
-                    if IsUsableItem(d) then
-                        local part = d:IsA("BasePart") and d or d:FindFirstChildWhichIsA("BasePart", true)
+            if itemEspOn and rooms then
+                ClearEspByCat("item")
+                for _, desc in ipairs(rooms:GetDescendants()) do
+                    if IsUsableItem(desc) then
+                        local part = desc:IsA("BasePart") and desc or desc:FindFirstChildWhichIsA("BasePart", true)
                         if part then
-                            TagTarget(d, part, d.Name, Color3.fromRGB(255, 215, 90), "item")
+                            TagEspObject(desc, part, desc.Name, Color3.fromRGB(255, 215, 90), "item")
                         end
                     end
                 end
             else
-                ClearCategoryEsp("item")
+                ClearEspByCat("item")
             end
 
-            if entityEspActive or entityAlertActive then
-                if entityEspActive then ClearCategoryEsp("entity") end
+            if entityEspOn or entityAlertOn then
+                if entityEspOn then ClearEspByCat("entity") end
                 for _, ch in ipairs(Workspace:GetChildren()) do
-                    local mName = MONSTERS[ch.Name]
-                    if mName then
-                        if entityAlertActive and not seenEntities[ch] then
-                            seenEntities[ch] = true
-                            NotifyIsland("⚠ Quái DOORS: " .. mName .. " tới!", 3.2, Color3.fromRGB(255, 85, 95))
+                    local mLabel = DOOR_MOBS[ch.Name]
+                    if mLabel then
+                        if entityAlertOn and not alertedMobs[ch] then
+                            alertedMobs[ch] = true
+                            TriggerIslandBanner("alert", "⚠ Quái DOORS: " .. mLabel .. " đang tới!", 3.2, nil, Color3.fromRGB(255, 85, 95))
                         end
-                        if entityEspActive then
+                        if entityEspOn then
                             local part = ch:IsA("BasePart") and ch or ch:FindFirstChildWhichIsA("BasePart", true)
                             if part then
-                                TagTarget(ch, part, "Quái: " .. mName, Color3.fromRGB(255, 95, 110), "entity")
+                                TagEspObject(ch, part, "Quái: " .. mLabel, Color3.fromRGB(255, 95, 110), "entity")
                             end
                         end
                     end
                 end
             else
-                ClearCategoryEsp("entity")
+                ClearEspByCat("entity")
             end
         end)
         task.wait(0.35)
     end
 end)
 
-local function AddDoorsSwitch(title, desc, onFlip)
-    local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, 0, 0, 44)
-    row.BackgroundColor3 = Color3.fromRGB(24, 30, 44)
-    row.BackgroundTransparency = 0.4
-    row.ZIndex = 22
-    row.Parent = DoorsListHolder
-    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 11)
+MakeLiquidCard(DoorsPanel, "ESP Cửa đúng", false, function(v) doorEspOn = v end)
+MakeLiquidCard(DoorsPanel, "ESP Item dùng được", false, function(v) itemEspOn = v end)
+MakeLiquidCard(DoorsPanel, "ESP Quái", false, function(v) entityEspOn = v end)
+MakeLiquidCard(DoorsPanel, "Thông báo quái đến", false, function(v)
+    entityAlertOn = v
+    if v then TriggerIslandBanner("alert", "Đã bật cảnh báo quái DOORS", 1.8, nil, Color3.fromRGB(255, 195, 80)) end
+end)
 
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -66, 1, 0)
-    lbl.Position = UDim2.new(0, 12, 0, 0)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = title .. "  (" .. desc .. ")"
-    lbl.Font = Enum.Font.GothamMedium
-    lbl.TextSize = 11
-    lbl.TextColor3 = Color3.fromRGB(235, 242, 255)
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.TextTruncate = Enum.TextTruncate.AtEnd
-    lbl.ZIndex = 23
-    lbl.Parent = row
+--==============================================================================--
+--       HỘP XÁC NHẬN CHUYỂN MENU TRÊN HÀNG DỌC TRÁI (KHÔNG MỞ CHỒNG MENU)    --
+--==============================================================================--
+local ConfirmBox = Instance.new("Frame")
+ConfirmBox.Name = RandId(8)
+ConfirmBox.Size = UDim2.new(1, -16, 0, 124)
+ConfirmBox.Position = UDim2.new(0.5, 0, 0.5, 0)
+ConfirmBox.AnchorPoint = Vector2.new(0.5, 0.5)
+ConfirmBox.Visible = false
+ConfirmBox.ZIndex = 25
+ConfirmBox.Parent = ContentHost
+DecorateLiquidGlass(ConfirmBox, 20, 1.4, 0.22)
 
-    local sw = Instance.new("TextButton")
-    sw.Size = UDim2.new(0, 38, 0, 20)
-    sw.Position = UDim2.new(1, -48, 0.5, -10)
-    sw.BackgroundColor3 = Color3.fromRGB(42, 48, 64)
-    sw.Text = ""
-    sw.ZIndex = 23
-    sw.Parent = row
-    Instance.new("UICorner", sw).CornerRadius = UDim.new(1, 0)
+local ConfirmScale = Instance.new("UIScale")
+ConfirmScale.Scale = 0.88
+ConfirmScale.Parent = ConfirmBox
 
-    local on = false
-    sw.MouseButton1Click:Connect(function()
-        on = not on
-        sw.BackgroundColor3 = on and Color3.fromRGB(0, 185, 255) or Color3.fromRGB(42, 48, 64)
-        pcall(onFlip, on)
+local ConfirmPrompt = Instance.new("TextLabel")
+ConfirmPrompt.Size = UDim2.new(1, -24, 0, 52)
+ConfirmPrompt.Position = UDim2.new(0, 12, 0, 10)
+ConfirmPrompt.BackgroundTransparency = 1
+ConfirmPrompt.Text = "Xác nhận chuyển sang menu?"
+ConfirmPrompt.Font = Enum.Font.GothamBold
+ConfirmPrompt.TextSize = 11.5
+ConfirmPrompt.TextColor3 = Color3.new(1, 1, 1)
+ConfirmPrompt.ZIndex = 26
+ConfirmPrompt.Parent = ConfirmBox
+
+local pendingMode = nil
+
+local function CloseConfirm()
+    local tw = TweenService:Create(ConfirmScale, T_TENSION, {Scale = 0.88})
+    tw:Play()
+    tw.Completed:Connect(function()
+        ConfirmBox.Visible = false
     end)
 end
 
-AddDoorsSwitch("ESP Cửa đúng", "Cửa mở đường tiếp theo", function(v) doorEspActive = v end)
-AddDoorsSwitch("ESP Item dùng được", "Bỏ kệ sách/đồ trang trí", function(v) itemEspActive = v end)
-AddDoorsSwitch("ESP Quái", "Đánh dấu quái spawn", function(v) entityEspActive = v end)
-AddDoorsSwitch("Thông báo quái đến", "Báo lên thanh trên", function(v) entityAlertActive = v end)
+local function MorphMode(targetMode)
+    if isMorphing or activeSurface == targetMode then return end
+    isMorphing = true
+    activeSurface = targetMode
+    MainPanel.Visible = false
+    DoorsPanel.Visible = false
 
---==============================================================================--
---          HỘP XÁC NHẬN CHUYỂN MENU (KHÔNG BẬT CHỒNG NHIỀU MENU)             --
---==============================================================================--
-local ConfirmModal = Instance.new("Frame")
-ConfirmModal.Name = RandName(8)
-ConfirmModal.Size = UDim2.new(0, 290, 0, 126)
-ConfirmModal.Position = UDim2.new(0.5, -145, 0.5, -63)
-ConfirmModal.BackgroundColor3 = Color3.fromRGB(16, 21, 32)
-ConfirmModal.BackgroundTransparency = 0.15
-ConfirmModal.Visible = false
-ConfirmModal.ZIndex = 35
-ConfirmModal.Parent = ScreenGui
-Instance.new("UICorner", ConfirmModal).CornerRadius = UDim.new(0, 16)
-
-local ConfirmStroke = Instance.new("UIStroke")
-ConfirmStroke.Color = Color3.fromRGB(0, 190, 255)
-ConfirmStroke.Thickness = 1.4
-ConfirmStroke.Parent = ConfirmModal
-
-local ConfirmText = Instance.new("TextLabel")
-ConfirmText.Size = UDim2.new(1, -20, 0, 54)
-ConfirmText.Position = UDim2.new(0, 10, 0, 10)
-ConfirmText.BackgroundTransparency = 1
-ConfirmText.Text = "Xác nhận chuyển sang DOORS Menu?"
-ConfirmText.Font = Enum.Font.GothamBold
-ConfirmText.TextSize = 12
-ConfirmText.TextColor3 = Color3.new(1, 1, 1)
-ConfirmText.ZIndex = 36
-ConfirmText.Parent = ConfirmModal
-
-local OkConfirmBtn = Instance.new("TextButton")
-OkConfirmBtn.Size = UDim2.new(0.42, 0, 0, 32)
-OkConfirmBtn.Position = UDim2.new(0.54, 0, 1, -14)
-OkConfirmBtn.AnchorPoint = Vector2.new(0, 1)
-OkConfirmBtn.BackgroundColor3 = Color3.fromRGB(45, 175, 120)
-OkConfirmBtn.Text = "Xác nhận"
-OkConfirmBtn.Font = Enum.Font.GothamBold
-OkConfirmBtn.TextSize = 11
-OkConfirmBtn.TextColor3 = Color3.new(1, 1, 1)
-OkConfirmBtn.ZIndex = 36
-OkConfirmBtn.Parent = ConfirmModal
-Instance.new("UICorner", OkConfirmBtn).CornerRadius = UDim.new(1, 0)
-
-local CancelConfirmBtn = Instance.new("TextButton")
-CancelConfirmBtn.Size = UDim2.new(0.42, 0, 0, 32)
-CancelConfirmBtn.Position = UDim2.new(0.04, 0, 1, -14)
-CancelConfirmBtn.AnchorPoint = Vector2.new(0, 1)
-CancelConfirmBtn.BackgroundColor3 = Color3.fromRGB(170, 55, 65)
-CancelConfirmBtn.Text = "Hủy"
-CancelConfirmBtn.Font = Enum.Font.GothamBold
-CancelConfirmBtn.TextSize = 11
-CancelConfirmBtn.TextColor3 = Color3.new(1, 1, 1)
-CancelConfirmBtn.ZIndex = 36
-CancelConfirmBtn.Parent = ConfirmModal
-Instance.new("UICorner", CancelConfirmBtn).CornerRadius = UDim.new(1, 0)
-
-local activeSurface = "MAIN" -- "MAIN" | "DOORS"
-local pendingSurface = nil
-local isOpen = false
-
-local function ApplySurfaceVisibility()
-    if not isOpen then
-        Main.Visible = false
-        DoorsFrame.Visible = false
-        return
-    end
-    Main.Visible = (activeSurface == "MAIN")
-    DoorsFrame.Visible = (activeSurface == "DOORS")
+    task.delay(0.14, function()
+        if activeSurface == targetMode and IslandShell.Parent then
+            if targetMode == "MAIN" then
+                ModeLabel.Text = "ZAKA v3.0 // LIQUID ISLAND"
+                MainPanel.Visible = true
+            elseif targetMode == "DOORS" then
+                ModeLabel.Text = "DOORS // LIQUID ISLAND"
+                DoorsPanel.Visible = true
+            end
+        end
+        isMorphing = false
+    end)
 end
 
-local function OpenMenu()
-    if isOpen then return end
-    isOpen = true
-    ApplySurfaceVisibility()
-
-    local targetFrame = (activeSurface == "DOORS") and DoorsFrame or Main
-    local targetSize = (activeSurface == "DOORS") and UDim2.new(0, 420, 0, 360) or UDim2.new(0, 460, 0, 520)
-    local targetPos = (activeSurface == "DOORS") and UDim2.new(0.5, -210, 0.5, -180) or UDim2.new(0.5, -230, 0.5, -260)
-
-    targetFrame.Size = UDim2.new(0, 0, 0, 0)
-    targetFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
-    targetFrame.BackgroundTransparency = 1
-
-    TweenService:Create(targetFrame, TweenInfo.new(0.38, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-        Size = targetSize,
-        Position = targetPos,
-        BackgroundTransparency = 0.22
-    }):Play()
-end
-
-local function CloseMenu()
-    if not isOpen then return end
-    isOpen = false
-    ConfirmModal.Visible = false
-    Main.Visible = false
-    DoorsFrame.Visible = false
-end
-
-local function RequestSurface(targetName, labelText)
-    if activeSurface == targetName then
-        if not isOpen then OpenMenu() end
-        return
-    end
-    pendingSurface = targetName
-    ConfirmText.Text = "Xác nhận mở " .. labelText .. "?"
-    ConfirmModal.Visible = true
-end
-
-OkConfirmBtn.MouseButton1Click:Connect(function()
-    local nextSurf = pendingSurface
-    pendingSurface = nil
-    ConfirmModal.Visible = false
-    if nextSurf then
-        activeSurface = nextSurf
-        isOpen = true
-        ApplySurfaceVisibility()
-        local f = (activeSurface == "DOORS") and DoorsFrame or Main
-        f.Size = (activeSurface == "DOORS") and UDim2.new(0, 420, 0, 360) or UDim2.new(0, 460, 0, 520)
-        f.Position = (activeSurface == "DOORS") and UDim2.new(0.5, -210, 0.5, -180) or UDim2.new(0.5, -230, 0.5, -260)
-        f.BackgroundTransparency = 0.22
-    end
-end)
-
-CancelConfirmBtn.MouseButton1Click:Connect(function()
-    pendingSurface = nil
-    ConfirmModal.Visible = false
-end)
-
-DoorsBackBtn.MouseButton1Click:Connect(function()
-    activeSurface = "MAIN"
-    isOpen = true
-    ApplySurfaceVisibility()
-    Main.Size = UDim2.new(0, 460, 0, 520)
-    Main.Position = UDim2.new(0.5, -230, 0.5, -260)
-    Main.BackgroundTransparency = 0.22
-end)
-
--- Nút hàng dọc bên trái: Chính (Zaka v3.0) & DOORS
-local function CreateRailButton(txt, onTap)
+local function MakeConfirmAction(label, rightSide, fillCol, onTap)
     local b = Instance.new("TextButton")
-    b.Size = UDim2.new(0, 60, 0, 32)
-    b.BackgroundColor3 = Color3.fromRGB(26, 34, 52)
-    b.BackgroundTransparency = 0.35
-    b.Text = txt
+    b.Size = UDim2.new(0.42, 0, 0, 32)
+    b.Position = UDim2.new(rightSide and 0.94 or 0.06, 0, 1, -14)
+    b.AnchorPoint = Vector2.new(rightSide and 1 or 0, 1)
+    b.Text = label
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 11
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.AutoButtonColor = false
+    b.ZIndex = 26
+    b.Parent = ConfirmBox
+    DecorateLiquidGlass(b, 99, 1.15, 0.34)
+    b.BackgroundColor3 = fillCol
+    b.MouseButton1Click:Connect(onTap)
+end
+
+MakeConfirmAction("Xác nhận", true, Color3.fromRGB(50, 175, 120), function()
+    local nextM = pendingMode
+    pendingMode = nil
+    CloseConfirm()
+    task.delay(0.1, function()
+        if nextM then MorphMode(nextM) end
+    end)
+end)
+
+MakeConfirmAction("Hủy", false, Color3.fromRGB(165, 55, 65), function()
+    pendingMode = nil
+    CloseConfirm()
+end)
+
+local function AddLeftRailBtn(shortTitle, modeKey, displayTitle)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -2, 0, 38)
+    b.Text = shortTitle
     b.Font = Enum.Font.GothamBold
     b.TextSize = 10.5
-    b.TextColor3 = Color3.new(1, 1, 1)
-    b.ZIndex = 26
-    b.Parent = LeftRail
-    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 10)
-    b.MouseButton1Click:Connect(onTap)
-    return b
+    b.TextColor3 = Color3.fromRGB(245, 250, 255)
+    b.AutoButtonColor = false
+    b.ZIndex = 19
+    b.Parent = LeftMenuRail
+    local rCorner, rStroke = DecorateLiquidGlass(b, 14, 1.2, 0.46)
+    local rScale = Instance.new("UIScale")
+    rScale.Scale = 1
+    rScale.Parent = b
+
+    b.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            TweenService:Create(rScale, T_TENSION, {Scale = 1.06}):Play()
+            TweenService:Create(rCorner, T_TENSION, {CornerRadius = UDim.new(0, 19)}):Play()
+            TweenService:Create(rStroke, T_TENSION, {Transparency = 0.05}):Play()
+        end
+    end)
+
+    b.InputEnded:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            TweenService:Create(rScale, T_SPRING, {Scale = 1}):Play()
+            TweenService:Create(rCorner, T_SPRING, {CornerRadius = UDim.new(0, 14)}):Play()
+            TweenService:Create(rStroke, T_SPRING, {Transparency = 0.18}):Play()
+        end
+    end)
+
+    b.MouseButton1Click:Connect(function()
+        if modeKey == "MAIN" then
+            pendingMode = nil
+            ConfirmBox.Visible = false
+            MorphMode("MAIN")
+        else
+            if activeSurface == modeKey then
+                MorphMode("MAIN")
+                return
+            end
+            pendingMode = modeKey
+            ConfirmPrompt.Text = "Xác nhận mở " .. displayTitle .. "?"
+            ConfirmBox.Visible = true
+            ConfirmScale.Scale = 0.86
+            TweenService:Create(ConfirmScale, T_SPRING, {Scale = 1}):Play()
+        end
+    end)
 end
 
-CreateRailButton("Zaka v3", function()
-    activeSurface = "MAIN"
-    isOpen = true
-    ApplySurfaceVisibility()
-    Main.Size = UDim2.new(0, 460, 0, 520)
-    Main.Position = UDim2.new(0.5, -230, 0.5, -260)
-    Main.BackgroundTransparency = 0.22
-end)
+AddLeftRailBtn("Zaka v3", "MAIN", "Menu Chính Zaka v3.0")
+AddLeftRailBtn("DOORS", "DOORS", "Menu DOORS")
 
-CreateRailButton("DOORS", function()
-    RequestSurface("DOORS", "DOORS Menu")
-end)
+--==============================================================================--
+--                  THU GỌN / MỞ RỘNG DYNAMIC ISLAND CHẤT LỎNG                  --
+--==============================================================================--
+local function CollapseToWave()
+    if isMorphing or not isExpanded then return end
+    isMorphing = true
+    isExpanded = false
+    ConfirmBox.Visible = false
+    BodyHost.Visible = false
 
-ToggleBtn.MouseButton1Click:Connect(function()
-    if isOpen then CloseMenu() else OpenMenu() end
-end)
-CloseBtn.MouseButton1Click:Connect(CloseMenu)
+    TweenService:Create(ShellCorner, T_LIQUID_CLOSE, {CornerRadius = UDim.new(1, 0)}):Play()
+    local tw = TweenService:Create(IslandShell, T_LIQUID_CLOSE, {
+        Size = UDim2.new(0, ISLAND_W, 0, ISLAND_H),
+        Position = UDim2.new(0.5, 0, 0, TOP_OFFSET),
+        BackgroundTransparency = 0.24
+    })
+    tw:Play()
+    tw.Completed:Connect(function()
+        if not isExpanded then
+            WaveLayer.Visible = true
+        end
+        isMorphing = false
+    end)
+end
 
--- Kéo thả nút Toggle
-local dragging, dragStart, startPos
-ToggleBtn.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = true
-        dragStart = input.Position
-        startPos = ToggleBtn.Position
+local function ExpandFromWave()
+    if isMorphing or isExpanded then return end
+    isMorphing = true
+    isExpanded = true
+    WaveLayer.Visible = false
+    AlertLayer.Visible = false
+
+    TweenService:Create(ShellCorner, T_LIQUID_OPEN, {CornerRadius = UDim.new(0, 28)}):Play()
+    local tw = TweenService:Create(IslandShell, T_LIQUID_OPEN, {
+        Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H),
+        Position = UDim2.new(0.5, 0, 0, TOP_OFFSET),
+        BackgroundTransparency = 0.30
+    })
+    tw:Play()
+    task.delay(0.15, function()
+        if isExpanded and IslandShell.Parent then
+            BodyHost.Visible = true
+        end
+    end)
+    tw.Completed:Connect(function()
+        if isExpanded then
+            BodyHost.Visible = true
+        end
+        isMorphing = false
+    end)
+end
+
+CollapseWaveBtn.InputBegan:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        TweenService:Create(colScale, T_TENSION, {Scale = 1.07}):Play()
+        TweenService:Create(colCorner, T_TENSION, {CornerRadius = UDim.new(0, 14)}):Play()
+        TweenService:Create(colStroke, T_TENSION, {Transparency = 0.05}):Play()
     end
 end)
-ToggleBtn.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = false
-    end
-end)
-UserInputService.InputChanged:Connect(function(input)
-    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-        local delta = input.Position - dragStart
-        ToggleBtn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+
+CollapseWaveBtn.InputEnded:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        TweenService:Create(colScale, T_SPRING, {Scale = 1}):Play()
+        TweenService:Create(colCorner, T_SPRING, {CornerRadius = UDim.new(1, 0)}):Play()
+        TweenService:Create(colStroke, T_SPRING, {Transparency = 0.18}):Play()
     end
 end)
 
--- Mở sẵn Zaka Pure UI v3.0 ngay khi chạy
-isOpen = true
-activeSurface = "MAIN"
-Main.Visible = true
-Main.BackgroundTransparency = 0.22
-print("✅ Zaka Pure UI v3.0 Main + Left Rail Loaded!")
+CollapseWaveBtn.MouseButton1Click:Connect(CollapseToWave)
+WaveLayer.MouseButton1Click:Connect(ExpandFromWave)
+AlertLayer.MouseButton1Click:Connect(ExpandFromWave)
+
+-- Khởi tạo mở sẵn bảng Dynamic Island chất lỏng
+isExpanded = true
+BodyHost.Visible = true
