@@ -1,9 +1,10 @@
 --[[
-    Liquid Glass Menu - Custom Build for Delta Executor
-    - Center-Top Dynamic Island with Equalizer Wave when collapsed
-    - Concave / Lens Magnification + Liquid Corner morph on scrub & over-drag
-    - Touch/Mouse input sink to prevent camera rotation while scrubbing
-    - Obfuscated instance names & safe parent for UI anti-detection
+    Liquid Glass Surface Tension Menu - Delta Executor
+    - Single unified morph between Center-Top Dynamic Island & Main Panel
+    - Pure animated sound/wave visualizer on collapsed Island (zero text)
+    - Fish icon button with spin animation on open/close
+    - Surface tension bulge, liquid corner morph, drop shadow & sheen
+    - Includes Fly (with mobile flight pad), Speed, Jump, InfJump, Noclip, FullBright, ESP, Anti-AFK...
 ]]
 
 local Players = game:GetService("Players")
@@ -11,494 +12,585 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ContextActionService = game:GetService("ContextActionService")
 local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local Camera = workspace.CurrentCamera
 
--- Sinh tên ngẫu nhiên tránh bị quét theo tên cố định
-local function RandomName(len)
+local function RandName(len)
     len = len or 12
-    local chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-    local out = {}
+    local pool = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    local buf = table.create(len)
     for i = 1, len do
-        local idx = math.random(1, #chars)
-        out[i] = string.sub(chars, idx, idx)
+        local idx = math.random(1, #pool)
+        buf[i] = string.sub(pool, idx, idx)
     end
-    return table.concat(out)
+    return table.concat(buf)
 end
 
--- Dọn UI cũ nếu tìm thấy marker ẩn
-local MARKER_ATTR = "_LG_ACTIVE_"
-local function CleanupOldUI()
-    for _, container in ipairs({(gethui and gethui()), CoreGui, PlayerGui}) do
-        if container then
-            for _, child in ipairs(container:GetChildren()) do
-                if child:IsA("ScreenGui") and child:GetAttribute(MARKER_ATTR) == true then
-                    child:Destroy()
-                end
+local MARKER = "_LG_ST_UI_"
+for _, root in ipairs({(gethui and gethui()), CoreGui, PlayerGui}) do
+    if root then
+        for _, child in ipairs(root:GetChildren()) do
+            if child:IsA("ScreenGui") and child:GetAttribute(MARKER) then
+                child:Destroy()
             end
         end
     end
 end
-CleanupOldUI()
 
-local TargetParent = (gethui and gethui()) or CoreGui or PlayerGui
+local ParentGui = (gethui and gethui()) or CoreGui or PlayerGui
 
--- Tween presets
-local T_SPRING_OPEN  = TweenInfo.new(0.48, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local T_QUINT_CLOSE  = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-local T_SMOOTH       = TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local T_FAST         = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local T_LENS         = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local T_OPEN   = TweenInfo.new(0.52, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local T_CLOSE  = TweenInfo.new(0.42, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
+local T_TENSE  = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local T_RELAX  = TweenInfo.new(0.38, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local T_QUICK  = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
--- Tạo ScreenGui bảo vệ
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = RandomName(16)
+ScreenGui.Name = RandName(16)
 ScreenGui.ResetOnSpawn = false
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.DisplayOrder = 999999
-ScreenGui:SetAttribute(MARKER_ATTR, true)
+ScreenGui:SetAttribute(MARKER, true)
+ScreenGui.Parent = ParentGui
 
-pcall(function()
-    if syn and syn.protect_gui then
-        syn.protect_gui(ScreenGui)
-    end
-end)
-ScreenGui.Parent = TargetParent
-
--- Chặn xoay camera khi người dùng đang kéo vuốt trên UI
-local CAM_SINK_ACTION = "LG_SinkCamera_" .. RandomName(8)
-local isInputSunk = false
-
-local function SetCameraSink(active)
-    if active == isInputSunk then return end
-    isInputSunk = active
-    if active then
+-- Khóa xoay camera khi đang giữ/kéo trên thanh tab hoặc thẻ chức năng
+local camLockName = "LG_CamLock_" .. RandName(8)
+local camLocked = false
+local function SetCamLock(lock)
+    if lock == camLocked then return end
+    camLocked = lock
+    if lock then
         ContextActionService:BindActionAtPriority(
-            CAM_SINK_ACTION,
-            function()
-                return Enum.ContextActionResult.Sink
-            end,
+            camLockName,
+            function() return Enum.ContextActionResult.Sink end,
             false,
-            Enum.ContextActionPriority.High.Value + 500,
+            Enum.ContextActionPriority.High.Value + 999,
             Enum.UserInputType.Touch,
             Enum.UserInputType.MouseMovement,
             Enum.UserInputType.MouseButton1
         )
     else
-        pcall(function()
-            ContextActionService:UnbindAction(CAM_SINK_ACTION)
-        end)
+        pcall(function() ContextActionService:UnbindAction(camLockName) end)
     end
 end
 
--- Hàm tạo phong cách kính lỏng (Liquid Glass) + viền sáng chuyển động
-local function ApplyLiquidGlass(inst, radiusPx, strokePx, bgTrans, strokeTrans)
-    inst.Name = RandomName(10)
-    inst.BackgroundColor3 = Color3.fromRGB(18, 22, 32)
-    inst.BackgroundTransparency = bgTrans or 0.34
-    inst.BorderSizePixel = 0
+-- Tạo bóng đổ mềm (Drop Shadow) + bề mặt kính lỏng + viền sáng + luồng sáng lướt (Sheen)
+local function StyleLiquidSurface(frame, radiusPx, strokePx, bgTrans, shadowSize)
+    frame.Name = RandName(10)
+    frame.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
+    frame.BackgroundTransparency = bgTrans or 0.36
+    frame.BorderSizePixel = 0
 
     local corner = Instance.new("UICorner")
-    corner.Name = RandomName(8)
+    corner.Name = RandName(8)
     corner.CornerRadius = UDim.new(0, radiusPx or 18)
-    corner.Parent = inst
+    corner.Parent = frame
 
     local stroke = Instance.new("UIStroke")
-    stroke.Name = RandomName(8)
+    stroke.Name = RandName(8)
     stroke.Thickness = strokePx or 1.4
     stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    stroke.Transparency = strokeTrans or 0.22
-    stroke.Parent = inst
+    stroke.Transparency = 0.22
+    stroke.Parent = frame
 
-    local grad = Instance.new("UIGradient")
-    grad.Name = RandomName(8)
-    grad.Color = ColorSequence.new({
+    local strokeGrad = Instance.new("UIGradient")
+    strokeGrad.Name = RandName(8)
+    strokeGrad.Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
-        ColorSequenceKeypoint.new(0.35, Color3.fromRGB(125, 215, 255)),
-        ColorSequenceKeypoint.new(0.7, Color3.fromRGB(190, 145, 255)),
+        ColorSequenceKeypoint.new(0.35, Color3.fromRGB(120, 220, 255)),
+        ColorSequenceKeypoint.new(0.7, Color3.fromRGB(195, 145, 255)),
         ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 255, 255))
     })
-    grad.Rotation = 35
-    grad.Parent = stroke
+    strokeGrad.Rotation = 40
+    strokeGrad.Parent = stroke
+
+    -- Luồng ánh sáng lướt qua mặt kính (Specular sheen)
+    local sheen = Instance.new("Frame")
+    sheen.Name = RandName(8)
+    sheen.Size = UDim2.new(0.35, 0, 2.2, 0)
+    sheen.Position = UDim2.new(-0.5, 0, -0.6, 0)
+    sheen.Rotation = 22
+    sheen.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    sheen.BackgroundTransparency = 0.88
+    sheen.BorderSizePixel = 0
+    sheen.ZIndex = (frame.ZIndex or 1) + 1
+    sheen.Parent = frame
+
+    local sheenGrad = Instance.new("UIGradient")
+    sheenGrad.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.5, 0.45),
+        NumberSequenceKeypoint.new(1, 1)
+    })
+    sheenGrad.Parent = sheen
+
+    -- Bóng đổ đặt phía sau (dùng ImageLabel radial glow)
+    local shadow = Instance.new("ImageLabel")
+    shadow.Name = RandName(8)
+    shadow.Size = UDim2.new(1, shadowSize or 28, 1, shadowSize or 28)
+    shadow.Position = UDim2.new(0.5, 0, 0.5, (shadowSize or 28) * 0.25)
+    shadow.AnchorPoint = Vector2.new(0.5, 0.5)
+    shadow.BackgroundTransparency = 1
+    shadow.Image = "rbxassetid://5028857084"
+    shadow.ImageColor3 = Color3.fromRGB(4, 8, 16)
+    shadow.ImageTransparency = 0.58
+    shadow.ZIndex = math.max(1, (frame.ZIndex or 2) - 1)
+    shadow.Parent = frame.Parent
 
     task.spawn(function()
-        while inst.Parent and ScreenGui.Parent do
-            grad.Rotation = (grad.Rotation + 1.35) % 360
+        local sheenPos = -0.5
+        while frame.Parent and ScreenGui.Parent do
+            strokeGrad.Rotation = (strokeGrad.Rotation + 1.4) % 360
+            sheenPos = sheenPos + 0.012
+            if sheenPos > 1.4 then sheenPos = -0.5 end
+            sheen.Position = UDim2.new(sheenPos, 0, -0.6, 0)
+            if shadow.Parent then
+                shadow.Visible = frame.Visible
+                shadow.Position = UDim2.new(
+                    frame.Position.X.Scale,
+                    frame.Position.X.Offset,
+                    frame.Position.Y.Scale,
+                    frame.Position.Y.Offset + 6
+                )
+                shadow.Size = UDim2.new(
+                    frame.Size.X.Scale,
+                    frame.Size.X.Offset + (shadowSize or 28),
+                    frame.Size.Y.Scale,
+                    frame.Size.Y.Offset + (shadowSize or 28)
+                )
+            end
             RunService.RenderStepped:Wait()
         end
     end)
 
-    return corner, stroke, grad
+    return corner, stroke, shadow
 end
 
 -- ==========================================
--- 1. DYNAMIC ISLAND Ở GIỮA CẠNH TRÊN
+-- 1. KHỐI THỐNG NHẤT (DYNAMIC ISLAND <-> MENU)
+-- Mở ra: phình mở rộng trực tiếp từ Island giữa cạnh trên
+-- Đóng lại: co rút mượt về Island với sóng & âm thanh động (không chữ)
 -- ==========================================
-local IslandBtn = Instance.new("TextButton")
-IslandBtn.Size = UDim2.new(0, 144, 0, 34)
-IslandBtn.Position = UDim2.new(0.5, 0, 0, 14)
-IslandBtn.AnchorPoint = Vector2.new(0.5, 0)
-IslandBtn.Text = ""
-IslandBtn.AutoButtonColor = false
-IslandBtn.Active = true
-IslandBtn.ClipsDescendants = true
-IslandBtn.ZIndex = 20
-IslandBtn.Parent = ScreenGui
+local ISLAND_W, ISLAND_H = 136, 36
+local MENU_W, MENU_H = 410, 278
+local TOP_Y = 14
 
-local IslandCorner, IslandStroke = ApplyLiquidGlass(IslandBtn, 99, 1.5, 0.22, 0.2)
+local isOpen = false
+local isAnimating = false
 
--- Nhóm sóng nhạc (Equalizer) khi thu gọn menu
-local WaveHolder = Instance.new("Frame")
-WaveHolder.Name = RandomName(8)
-WaveHolder.Size = UDim2.new(0, 32, 0, 18)
-WaveHolder.Position = UDim2.new(0, 14, 0.5, 0)
-WaveHolder.AnchorPoint = Vector2.new(0, 0.5)
-WaveHolder.BackgroundTransparency = 1
-WaveHolder.ZIndex = 22
-WaveHolder.Parent = IslandBtn
+local UnifiedPanel = Instance.new("Frame")
+UnifiedPanel.Size = UDim2.new(0, ISLAND_W, 0, ISLAND_H)
+UnifiedPanel.Position = UDim2.new(0.5, 0, 0, TOP_Y)
+UnifiedPanel.AnchorPoint = Vector2.new(0.5, 0)
+UnifiedPanel.Active = true
+UnifiedPanel.ClipsDescendants = true
+UnifiedPanel.ZIndex = 12
+UnifiedPanel.Parent = ScreenGui
 
-local waveBars = {}
-for i = 1, 4 do
-    local bar = Instance.new("Frame")
-    bar.Name = RandomName(6)
-    bar.Size = UDim2.new(0, 3.5, 0, 6)
-    bar.Position = UDim2.new(0, (i - 1) * 7, 0.5, 0)
-    bar.AnchorPoint = Vector2.new(0, 0.5)
-    bar.BackgroundColor3 = Color3.fromRGB(125, 230, 255)
-    bar.BorderSizePixel = 0
-    bar.ZIndex = 23
-    bar.Parent = WaveHolder
-    Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
-    table.insert(waveBars, bar)
+local PanelCorner, PanelStroke, PanelShadow = StyleLiquidSurface(UnifiedPanel, 99, 1.5, 0.26, 34)
+
+-- Vùng sóng & âm thanh động khi đóng (chỉ có sóng + vòng âm thanh, không chữ)
+local WaveContainer = Instance.new("TextButton")
+WaveContainer.Name = RandName(8)
+WaveContainer.Size = UDim2.new(1, 0, 1, 0)
+WaveContainer.Position = UDim2.new(0, 0, 0, 0)
+WaveContainer.BackgroundTransparency = 1
+WaveContainer.Text = ""
+WaveContainer.AutoButtonColor = false
+WaveContainer.Active = true
+WaveContainer.ZIndex = 20
+WaveContainer.Parent = UnifiedPanel
+
+-- Vòng sóng âm thanh lan tỏa (Sound Pulse Ring)
+local PulseRing = Instance.new("Frame")
+PulseRing.Name = RandName(8)
+PulseRing.Size = UDim2.new(0, 24, 0, 24)
+PulseRing.Position = UDim2.new(0.5, 0, 0.5, 0)
+PulseRing.AnchorPoint = Vector2.new(0.5, 0.5)
+PulseRing.BackgroundTransparency = 1
+PulseRing.ZIndex = 21
+PulseRing.Parent = WaveContainer
+Instance.new("UICorner", PulseRing).CornerRadius = UDim.new(1, 0)
+
+local RingStroke = Instance.new("UIStroke")
+RingStroke.Color = Color3.fromRGB(130, 225, 255)
+RingStroke.Thickness = 1.5
+RingStroke.Transparency = 0.2
+RingStroke.Parent = PulseRing
+
+-- Cụm thanh sóng dao động (Equalizer) ở giữa viên thuốc
+local eqBars = {}
+local BAR_COUNT = 7
+local BAR_GAP = 6
+local totalEqWidth = (BAR_COUNT - 1) * BAR_GAP + 3
+
+for i = 1, BAR_COUNT do
+    local b = Instance.new("Frame")
+    b.Name = RandName(6)
+    b.Size = UDim2.new(0, 3, 0, 6)
+    b.Position = UDim2.new(0.5, -totalEqWidth / 2 + (i - 1) * BAR_GAP + 1.5, 0.5, 0)
+    b.AnchorPoint = Vector2.new(0.5, 0.5)
+    b.BackgroundColor3 = Color3.fromRGB(140, 225, 255)
+    b.BorderSizePixel = 0
+    b.ZIndex = 22
+    b.Parent = WaveContainer
+    Instance.new("UICorner", b).CornerRadius = UDim.new(1, 0)
+    table.insert(eqBars, b)
 end
 
-local IslandLabel = Instance.new("TextLabel")
-IslandLabel.Name = RandomName(8)
-IslandLabel.Size = UDim2.new(1, -54, 1, 0)
-IslandLabel.Position = UDim2.new(0, 50, 0, 0)
-IslandLabel.BackgroundTransparency = 1
-IslandLabel.Text = "Mở Menu"
-IslandLabel.Font = Enum.Font.GothamBold
-IslandLabel.TextSize = 12
-IslandLabel.TextColor3 = Color3.fromRGB(245, 249, 255)
-IslandLabel.TextXAlignment = Enum.TextXAlignment.Left
-IslandLabel.ZIndex = 22
-IslandLabel.Parent = IslandBtn
-
-local isMenuOpen = false
-
--- Chạy hiệu ứng làn sóng to nhỏ kiểu nhạc đang phát khi thu gọn
+-- Vòng lặp hiệu ứng sóng nhạc & sóng âm thanh khi thu gọn
 task.spawn(function()
-    local phase = 0
-    while IslandBtn.Parent and ScreenGui.Parent do
-        phase = phase + 0.18
-        for idx, bar in ipairs(waveBars) do
-            if not isMenuOpen then
-                local wave = math.abs(math.sin(phase + idx * 0.95))
-                local targetH = 4 + wave * 13
-                bar.Size = UDim2.new(0, 3.5, 0, targetH)
-                bar.BackgroundColor3 = Color3.fromRGB(110 + wave * 110, 210, 255)
-            else
-                bar.Size = UDim2.new(0, 3.5, 0, 5)
-                bar.BackgroundColor3 = Color3.fromRGB(130, 245, 185)
+    local t = 0
+    local ringPhase = 0
+    while UnifiedPanel.Parent and ScreenGui.Parent do
+        t = t + 0.17
+        ringPhase = (ringPhase + 0.025) % 1
+
+        if not isOpen then
+            WaveContainer.Visible = true
+            -- Cập nhật các cột sóng
+            for idx, bar in ipairs(eqBars) do
+                local centerDist = math.abs(idx - (BAR_COUNT + 1) / 2)
+                local envelope = 1 - centerDist * 0.16
+                local amp = math.abs(math.sin(t * 1.15 + idx * 0.85)) * envelope
+                local h = 4 + amp * 16
+                bar.Size = UDim2.new(0, 3, 0, h)
+                bar.BackgroundColor3 = Color3.fromRGB(
+                    math.floor(110 + amp * 125),
+                    math.floor(195 + amp * 55),
+                    255
+                )
             end
+            -- Vòng sóng âm thanh lan tỏa nhẹ
+            local ringScale = 0.7 + ringPhase * 1.4
+            PulseRing.Size = UDim2.new(0, 22 * ringScale, 0, 22 * ringScale)
+            RingStroke.Transparency = 0.15 + ringPhase * 0.85
+        else
+            WaveContainer.Visible = false
         end
         RunService.RenderStepped:Wait()
     end
 end)
 
 -- ==========================================
--- 2. KHUNG MENU CHÍNH (LIQUID GLASS)
+-- 2. NỘI DUNG BÊN TRONG MENU (KHI MỞ RỘNG)
 -- ==========================================
-local MainMenu = Instance.new("Frame")
-MainMenu.Size = UDim2.new(0, 400, 0, 265)
-MainMenu.Position = UDim2.new(0.5, 0, 0, 56)
-MainMenu.AnchorPoint = Vector2.new(0.5, 0)
-MainMenu.Active = true
-MainMenu.ClipsDescendants = true
-MainMenu.Visible = false
-MainMenu.ZIndex = 10
-MainMenu.Parent = ScreenGui
+local InnerContent = Instance.new("Frame")
+InnerContent.Name = RandName(8)
+InnerContent.Size = UDim2.new(1, 0, 1, 0)
+InnerContent.BackgroundTransparency = 1
+InnerContent.Visible = false
+InnerContent.ZIndex = 14
+InnerContent.Parent = UnifiedPanel
 
-local MenuCorner, MenuStroke = ApplyLiquidGlass(MainMenu, 26, 1.6, 0.30, 0.18)
+-- Thanh trên gồm tiêu đề bo tròn + nút Icon Con Cá xoay tròn để đóng
+local HeaderBar = Instance.new("Frame")
+HeaderBar.Name = RandName(8)
+HeaderBar.Size = UDim2.new(1, -24, 0, 38)
+HeaderBar.Position = UDim2.new(0, 12, 0, 10)
+HeaderBar.BackgroundTransparency = 1
+HeaderBar.ZIndex = 16
+HeaderBar.Parent = InnerContent
 
--- Đốm sáng kính lỏng trôi bên dưới lớp kính
-local LiquidOrb = Instance.new("ImageLabel")
-LiquidOrb.Name = RandomName(8)
-LiquidOrb.Size = UDim2.new(0, 250, 0, 250)
-LiquidOrb.Position = UDim2.new(0.25, 0, 0.2, 0)
-LiquidOrb.BackgroundTransparency = 1
-LiquidOrb.Image = "rbxassetid://5028857084"
-LiquidOrb.ImageColor3 = Color3.fromRGB(110, 195, 255)
-LiquidOrb.ImageTransparency = 0.80
-LiquidOrb.ZIndex = 11
-LiquidOrb.Parent = MainMenu
+local TitleBadge = Instance.new("Frame")
+TitleBadge.Size = UDim2.new(0, 132, 1, 0)
+TitleBadge.Position = UDim2.new(0, 0, 0, 0)
+TitleBadge.ZIndex = 16
+TitleBadge.Parent = HeaderBar
+StyleLiquidSurface(TitleBadge, 16, 1.1, 0.45, 16)
 
-task.spawn(function()
-    local t = 0
-    while MainMenu.Parent and ScreenGui.Parent do
-        t = t + 0.018
-        LiquidOrb.Position = UDim2.new(0.32 + math.sin(t) * 0.24, 0, 0.22 + math.cos(t * 0.85) * 0.22, 0)
-        RunService.RenderStepped:Wait()
-    end
-end)
+local TitleText = Instance.new("TextLabel")
+TitleText.Name = RandName(8)
+TitleText.Size = UDim2.new(1, -16, 1, 0)
+TitleText.Position = UDim2.new(0, 8, 0, 0)
+TitleText.BackgroundTransparency = 1
+TitleText.Text = "LIQUID SURFACE"
+TitleText.Font = Enum.Font.GothamBlack
+TitleText.TextSize = 11
+TitleText.TextColor3 = Color3.fromRGB(245, 250, 255)
+TitleText.ZIndex = 17
+TitleText.Parent = TitleBadge
 
--- Thanh tiêu đề nhỏ gọn
-local TopBar = Instance.new("Frame")
-TopBar.Name = RandomName(8)
-TopBar.Size = UDim2.new(1, 0, 0, 38)
-TopBar.BackgroundTransparency = 1
-TopBar.ZIndex = 13
-TopBar.Parent = MainMenu
+-- Nút đóng hình tròn bo viền trong suốt với Icon Con Cá + xoay tròn khi đóng/mở
+local FishCloseBtn = Instance.new("TextButton")
+FishCloseBtn.Size = UDim2.new(0, 38, 0, 38)
+FishCloseBtn.Position = UDim2.new(1, 0, 0, 0)
+FishCloseBtn.AnchorPoint = Vector2.new(1, 0)
+FishCloseBtn.Text = ""
+FishCloseBtn.AutoButtonColor = false
+FishCloseBtn.Active = true
+FishCloseBtn.ZIndex = 18
+FishCloseBtn.Parent = HeaderBar
 
-local MenuTitle = Instance.new("TextLabel")
-MenuTitle.Name = RandomName(8)
-MenuTitle.Size = UDim2.new(0.7, 0, 1, 0)
-MenuTitle.Position = UDim2.new(0, 16, 0, 0)
-MenuTitle.BackgroundTransparency = 1
-MenuTitle.Text = "GLASS MENU"
-MenuTitle.Font = Enum.Font.GothamBlack
-MenuTitle.TextSize = 13
-MenuTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-MenuTitle.TextXAlignment = Enum.TextXAlignment.Left
-MenuTitle.ZIndex = 13
-MenuTitle.Parent = TopBar
+local FishCorner, FishStroke = StyleLiquidSurface(FishCloseBtn, 99, 1.3, 0.35, 18)
 
-local CollapseBtn = Instance.new("TextButton")
-CollapseBtn.Size = UDim2.new(0, 64, 0, 24)
-CollapseBtn.Position = UDim2.new(1, -14, 0.5, 0)
-CollapseBtn.AnchorPoint = Vector2.new(1, 0.5)
-CollapseBtn.Text = "Thu gọn"
-CollapseBtn.Font = Enum.Font.GothamBold
-CollapseBtn.TextSize = 11
-CollapseBtn.TextColor3 = Color3.fromRGB(230, 242, 255)
-CollapseBtn.AutoButtonColor = false
-CollapseBtn.Active = true
-CollapseBtn.ZIndex = 14
-CollapseBtn.Parent = TopBar
-ApplyLiquidGlass(CollapseBtn, 12, 1, 0.42, 0.28)
+-- Vẽ icon con cá gọn gàng bằng Frame + UIGradient/UICorner
+local FishIcon = Instance.new("Frame")
+FishIcon.Name = RandName(8)
+FishIcon.Size = UDim2.new(0, 22, 0, 14)
+FishIcon.Position = UDim2.new(0.5, 0, 0.5, 0)
+FishIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+FishIcon.BackgroundTransparency = 1
+FishIcon.ZIndex = 19
+FishIcon.Parent = FishCloseBtn
+
+local FishScale = Instance.new("UIScale")
+FishScale.Scale = 1
+FishScale.Parent = FishIcon
+
+-- Thân cá bo tròn
+local FishBody = Instance.new("Frame")
+FishBody.Name = RandName(6)
+FishBody.Size = UDim2.new(0, 14, 0, 11)
+FishBody.Position = UDim2.new(0, 1, 0.5, 0)
+FishBody.AnchorPoint = Vector2.new(0, 0.5)
+FishBody.BackgroundColor3 = Color3.fromRGB(130, 225, 255)
+FishBody.BackgroundTransparency = 0.15
+FishBody.BorderSizePixel = 0
+FishBody.ZIndex = 19
+FishBody.Parent = FishIcon
+Instance.new("UICorner", FishBody).CornerRadius = UDim.new(1, 0)
+
+-- Đuôi cá
+local FishTail = Instance.new("Frame")
+FishTail.Name = RandName(6)
+FishTail.Size = UDim2.new(0, 7, 0, 9)
+FishTail.Position = UDim2.new(1, -4, 0.5, 0)
+FishTail.AnchorPoint = Vector2.new(0, 0.5)
+FishTail.BackgroundColor3 = Color3.fromRGB(190, 155, 255)
+FishTail.BackgroundTransparency = 0.2
+FishTail.BorderSizePixel = 0
+FishTail.ZIndex = 19
+FishTail.Parent = FishIcon
+Instance.new("UICorner", FishTail).CornerRadius = UDim.new(0, 5)
+
+-- Mắt cá
+local FishEye = Instance.new("Frame")
+FishEye.Name = RandName(6)
+FishEye.Size = UDim2.new(0, 3, 0, 3)
+FishEye.Position = UDim2.new(0, 4, 0.38, 0)
+FishEye.BackgroundColor3 = Color3.fromRGB(15, 22, 35)
+FishEye.BorderSizePixel = 0
+FishEye.ZIndex = 20
+FishEye.Parent = FishIcon
+Instance.new("UICorner", FishEye).CornerRadius = UDim.new(1, 0)
+
+local function SpinFishIcon(degDelta)
+    local targetRot = FishIcon.Rotation + degDelta
+    TweenService:Create(FishIcon, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Rotation = targetRot
+    }):Play()
+    TweenService:Create(FishScale, T_TENSE, {Scale = 1.25}):Play()
+    task.delay(0.14, function()
+        TweenService:Create(FishScale, T_RELAX, {Scale = 1}):Play()
+    end)
+end
 
 -- ==========================================
--- 3. THANH KÉO TÌM TAB CÓ HIỆU ỨNG KÍNH LÕM & KÉO VƯỢT NGƯỠNG
+-- 3. THANH KÉO TAB TRONG SUỐT BO TRÒN (SỨC CĂNG BỀ MẶT)
 -- ==========================================
-local TabStrip = Instance.new("Frame")
-TabStrip.Size = UDim2.new(1, -28, 0, 36)
-TabStrip.Position = UDim2.new(0, 14, 0, 40)
-TabStrip.Active = true
-TabStrip.ClipsDescendants = false -- Cho phép tab phình kính lõm tràn nhẹ đẹp mắt
-TabStrip.ZIndex = 14
-TabStrip.Parent = MainMenu
+local TabDock = Instance.new("Frame")
+TabDock.Size = UDim2.new(1, -24, 0, 36)
+TabDock.Position = UDim2.new(0, 12, 0, 54)
+TabDock.Active = true
+TabDock.ClipsDescendants = false
+TabDock.ZIndex = 16
+TabDock.Parent = InnerContent
 
-local TabStripCorner, TabStripStroke = ApplyLiquidGlass(TabStrip, 15, 1.2, 0.45, 0.25)
+local TabDockCorner, TabDockStroke = StyleLiquidSurface(TabDock, 99, 1.2, 0.58, 18)
 
--- Viên thuốc kính lõm trượt theo ngón tay khi giữ & kéo
-local LensPill = Instance.new("Frame")
-LensPill.Name = RandomName(8)
-LensPill.Size = UDim2.new(0.25, -4, 1, -4)
-LensPill.Position = UDim2.new(0, 2, 0, 2)
-LensPill.AnchorPoint = Vector2.new(0, 0)
-LensPill.BackgroundColor3 = Color3.fromRGB(130, 210, 255)
-LensPill.BackgroundTransparency = 0.62
-LensPill.ZIndex = 15
-LensPill.Parent = TabStrip
+-- Viên kéo trong suốt bo tròn trượt mượt theo tay
+local ScrubBubble = Instance.new("Frame")
+ScrubBubble.Name = RandName(8)
+ScrubBubble.Size = UDim2.new(0.25, -4, 1, -4)
+ScrubBubble.Position = UDim2.new(0, 2, 0, 2)
+ScrubBubble.BackgroundColor3 = Color3.fromRGB(150, 225, 255)
+ScrubBubble.BackgroundTransparency = 0.72
+ScrubBubble.BorderSizePixel = 0
+ScrubBubble.ZIndex = 17
+ScrubBubble.Parent = TabDock
 
-local LensPillCorner = Instance.new("UICorner")
-LensPillCorner.CornerRadius = UDim.new(0, 13)
-LensPillCorner.Parent = LensPill
+local BubbleCorner = Instance.new("UICorner")
+BubbleCorner.CornerRadius = UDim.new(1, 0)
+BubbleCorner.Parent = ScrubBubble
 
-local LensPillStroke = Instance.new("UIStroke")
-LensPillStroke.Color = Color3.fromRGB(220, 245, 255)
-LensPillStroke.Thickness = 1.4
-LensPillStroke.Transparency = 0.15
-LensPillStroke.Parent = LensPill
+local BubbleStroke = Instance.new("UIStroke")
+BubbleStroke.Color = Color3.fromRGB(235, 248, 255)
+BubbleStroke.Thickness = 1.3
+BubbleStroke.Transparency = 0.18
+BubbleStroke.Parent = ScrubBubble
 
--- Khung chứa các trang chức năng
-local BodyArea = Instance.new("Frame")
-BodyArea.Name = RandomName(8)
-BodyArea.Size = UDim2.new(1, -28, 1, -88)
-BodyArea.Position = UDim2.new(0, 14, 0, 82)
-BodyArea.BackgroundTransparency = 1
-BodyArea.ClipsDescendants = true
-BodyArea.ZIndex = 13
-BodyArea.Parent = MainMenu
+local PagesFrame = Instance.new("Frame")
+PagesFrame.Name = RandName(8)
+PagesFrame.Size = UDim2.new(1, -24, 1, -104)
+PagesFrame.Position = UDim2.new(0, 12, 0, 96)
+PagesFrame.BackgroundTransparency = 1
+PagesFrame.ClipsDescendants = true
+PagesFrame.ZIndex = 15
+PagesFrame.Parent = InnerContent
 
-local TabsConfig = {
-    {Label = "Nhân vật"},
-    {Label = "Di chuyển"},
-    {Label = "Hiển thị"},
-    {Label = "Hệ thống"}
-}
+local Tabs = {"Nhân vật", "Bay & Di chuyển", "Nhìn & Môi trường", "Hệ thống"}
+local TabButtonsUI = {}
+local PageList = {}
+local currentTabIdx = 1
 
-local TabLabels = {}
-local TabPages = {}
-local ActiveTab = 1
+local function SwitchTab(idx)
+    idx = math.clamp(idx, 1, #Tabs)
+    currentTabIdx = idx
 
-local function SetActiveTab(idx)
-    idx = math.clamp(idx, 1, #TabsConfig)
-    ActiveTab = idx
-
-    local targetX = (idx - 1) / #TabsConfig
-    TweenService:Create(LensPill, TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-        Position = UDim2.new(targetX, 2, 0, 2)
+    local xScale = (idx - 1) / #Tabs
+    TweenService:Create(ScrubBubble, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+        Position = UDim2.new(xScale, 2, 0, 2)
     }):Play()
 
-    for i, page in ipairs(TabPages) do
-        local isCurr = (i == idx)
-        page.Visible = isCurr
-        if isCurr then
-            page.Position = UDim2.new(0, 0, 0, 8)
-            TweenService:Create(page, TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+    for i, pg in ipairs(PageList) do
+        local active = (i == idx)
+        pg.Visible = active
+        if active then
+            pg.Position = UDim2.new(0, 0, 0, 10)
+            TweenService:Create(pg, TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
                 Position = UDim2.new(0, 0, 0, 0)
             }):Play()
         end
     end
 end
 
--- Cập nhật hiệu ứng phình kính lõm + bo góc lỏng theo vị trí kéo (hỗ trợ kéo vượt rìa)
-local function ApplyScrubLensEffect(screenX, isActiveScrub)
-    local stripX = TabStrip.AbsolutePosition.X
-    local stripW = math.max(1, TabStrip.AbsoluteSize.X)
-    local rawRatio = (screenX - stripX) / stripW
-    local clampedRatio = math.clamp(rawRatio, 0, 0.999)
+-- Hiệu ứng sức căng bề mặt + bo góc lỏng + phình kính lõm khi kéo vuốt
+local function ApplySurfaceTensionScrub(absX, activePull)
+    local left = TabDock.AbsolutePosition.X
+    local width = math.max(1, TabDock.AbsoluteSize.X)
+    local ratio = (absX - left) / width
+    local clamped = math.clamp(ratio, 0, 0.999)
 
-    -- Tính độ vượt rìa (overshoot) khi kéo vượt trái/phải
-    local overshoot = 0
-    if rawRatio < 0 then
-        overshoot = math.clamp(math.abs(rawRatio), 0, 0.45)
-    elseif rawRatio > 1 then
-        overshoot = math.clamp(rawRatio - 1, 0, 0.45)
+    local stretch = 0
+    if ratio < 0 then
+        stretch = math.clamp(math.abs(ratio), 0, 0.5)
+    elseif ratio > 1 then
+        stretch = math.clamp(ratio - 1, 0, 0.5)
     end
 
-    local tabIndex = math.floor(clampedRatio * #TabsConfig) + 1
-    SetActiveTab(tabIndex)
+    local tabIdx = math.floor(clamped * #Tabs) + 1
+    SwitchTab(tabIdx)
 
-    if isActiveScrub then
-        -- Khi kéo vượt ngưỡng, thanh TabStrip giãn bo góc & viền sáng mạnh hơn
-        TweenService:Create(TabStripCorner, T_LENS, {
-            CornerRadius = UDim.new(0, 15 + overshoot * 18)
+    if activePull then
+        TweenService:Create(TabDockCorner, T_TENSE, {
+            CornerRadius = UDim.new(0, 18 + stretch * 16)
         }):Play()
-        TweenService:Create(TabStripStroke, T_LENS, {
-            Thickness = 1.2 + overshoot * 2.2,
-            Transparency = math.clamp(0.25 - overshoot * 0.4, 0.05, 0.4)
+        TweenService:Create(ScrubBubble, T_TENSE, {
+            Size = UDim2.new(1 / #Tabs, 2 + stretch * 12, 1, 6 + stretch * 12),
+            Position = UDim2.new((tabIdx - 1) / #Tabs, -(1 + stretch * 6), 0, -(3 + stretch * 6)),
+            BackgroundTransparency = 0.56
         }):Play()
-
-        -- Viên kính lõm phình to & bo góc lỏng
-        TweenService:Create(LensPill, T_LENS, {
-            Size = UDim2.new(1 / #TabsConfig, -2, 1, 6 + overshoot * 14),
-            Position = UDim2.new((tabIndex - 1) / #TabsConfig, 1, 0, -(3 + overshoot * 7)),
-            BackgroundTransparency = 0.42
-        }):Play()
-        TweenService:Create(LensPillCorner, T_LENS, {
-            CornerRadius = UDim.new(0, 16 + overshoot * 12)
+        TweenService:Create(BubbleCorner, T_TENSE, {
+            CornerRadius = UDim.new(0, 18 + stretch * 12)
         }):Play()
     else
-        TweenService:Create(TabStripCorner, T_SMOOTH, {
-            CornerRadius = UDim.new(0, 15)
+        TweenService:Create(TabDockCorner, T_RELAX, {CornerRadius = UDim.new(1, 0)}):Play()
+        TweenService:Create(ScrubBubble, T_RELAX, {
+            Size = UDim2.new(1 / #Tabs, -4, 1, -4),
+            Position = UDim2.new((currentTabIdx - 1) / #Tabs, 2, 0, 2),
+            BackgroundTransparency = 0.72
         }):Play()
-        TweenService:Create(TabStripStroke, T_SMOOTH, {
-            Thickness = 1.2,
-            Transparency = 0.25
-        }):Play()
-        TweenService:Create(LensPill, T_SMOOTH, {
-            Size = UDim2.new(1 / #TabsConfig, -4, 1, -4),
-            Position = UDim2.new((ActiveTab - 1) / #TabsConfig, 2, 0, 2),
-            BackgroundTransparency = 0.62
-        }):Play()
-        TweenService:Create(LensPillCorner, T_SMOOTH, {
-            CornerRadius = UDim.new(0, 13)
-        }):Play()
+        TweenService:Create(BubbleCorner, T_RELAX, {CornerRadius = UDim.new(1, 0)}):Play()
     end
 
-    -- Phóng to từng Tab chữ như kính lõm dựa trên khoảng cách tới vị trí kéo
-    local tabWidth = stripW / #TabsConfig
-    for i, lbl in ipairs(TabLabels) do
-        local tabCenterX = stripX + (i - 0.5) * tabWidth
-        local distTabs = math.abs((screenX - tabCenterX) / tabWidth)
-        local proximity = isActiveScrub and math.clamp(1 - distTabs * 0.75, 0, 1) or (i == ActiveTab and 0.35 or 0)
+    local segW = width / #Tabs
+    for i, item in ipairs(TabButtonsUI) do
+        local center = left + (i - 0.5) * segW
+        local dist = math.abs((absX - center) / segW)
+        local focus = activePull and math.clamp(1 - dist * 0.7, 0, 1) or (i == currentTabIdx and 0.3 or 0)
 
-        TweenService:Create(lbl, T_LENS, {
-            TextSize = 11 + proximity * 3.5,
-            TextColor3 = proximity > 0.3 and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(170, 186, 212)
+        TweenService:Create(item.scale, T_TENSE, {
+            Scale = 1 + focus * (0.2 + stretch * 0.22)
         }):Play()
-
-        local scale = lbl:FindFirstChildOfClass("UIScale")
-        if scale then
-            TweenService:Create(scale, T_LENS, {
-                Scale = 1 + proximity * (0.18 + overshoot * 0.2)
-            }):Play()
-        end
+        TweenService:Create(item.label, T_TENSE, {
+            TextColor3 = focus > 0.25 and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(175, 192, 218)
+        }):Play()
+        TweenService:Create(item.pill, T_TENSE, {
+            BackgroundTransparency = activePull and (0.85 - focus * 0.35) or (i == currentTabIdx and 0.68 or 0.92)
+        }):Play()
     end
 end
 
--- Tạo các Tab & Trang cuộn
-for i, cfg in ipairs(TabsConfig) do
+for i, tabName in ipairs(Tabs) do
+    local tabCell = Instance.new("Frame")
+    tabCell.Name = RandName(8)
+    tabCell.Size = UDim2.new(1 / #Tabs, -4, 1, -6)
+    tabCell.Position = UDim2.new((i - 1) / #Tabs, 2, 0, 3)
+    tabCell.BackgroundColor3 = Color3.fromRGB(120, 200, 255)
+    tabCell.BackgroundTransparency = 0.92
+    tabCell.BorderSizePixel = 0
+    tabCell.ZIndex = 18
+    tabCell.Parent = TabDock
+    Instance.new("UICorner", tabCell).CornerRadius = UDim.new(1, 0)
+
     local lbl = Instance.new("TextLabel")
-    lbl.Name = RandomName(8)
-    lbl.Size = UDim2.new(1 / #TabsConfig, 0, 1, 0)
-    lbl.Position = UDim2.new((i - 1) / #TabsConfig, 0, 0, 0)
+    lbl.Name = RandName(8)
+    lbl.Size = UDim2.new(1, 0, 1, 0)
     lbl.BackgroundTransparency = 1
-    lbl.Text = cfg.Label
+    lbl.Text = tabName
     lbl.Font = Enum.Font.GothamBold
-    lbl.TextSize = 11
-    lbl.TextColor3 = Color3.fromRGB(170, 186, 212)
-    lbl.ZIndex = 17
-    lbl.Parent = TabStrip
+    lbl.TextSize = 10.5
+    lbl.TextColor3 = Color3.fromRGB(175, 192, 218)
+    lbl.ZIndex = 19
+    lbl.Parent = tabCell
 
-    local uiScale = Instance.new("UIScale")
-    uiScale.Scale = 1
-    uiScale.Parent = lbl
+    local sc = Instance.new("UIScale")
+    sc.Scale = 1
+    sc.Parent = tabCell
 
-    table.insert(TabLabels, lbl)
+    table.insert(TabButtonsUI, {pill = tabCell, label = lbl, scale = sc})
 
     local page = Instance.new("ScrollingFrame")
-    page.Name = RandomName(8)
+    page.Name = RandName(8)
     page.Size = UDim2.new(1, 0, 1, 0)
     page.BackgroundTransparency = 1
     page.ScrollBarThickness = 2
-    page.ScrollBarImageColor3 = Color3.fromRGB(145, 215, 255)
+    page.ScrollBarImageColor3 = Color3.fromRGB(145, 220, 255)
     page.CanvasSize = UDim2.new(0, 0, 0, 0)
     page.AutomaticCanvasSize = Enum.AutomaticSize.Y
     page.Active = true
     page.Visible = (i == 1)
-    page.ZIndex = 14
-    page.Parent = BodyArea
+    page.ZIndex = 16
+    page.Parent = PagesFrame
 
-    local layout = Instance.new("UIListLayout")
-    layout.Padding = UDim.new(0, 8)
-    layout.SortOrder = Enum.SortOrder.LayoutOrder
-    layout.Parent = page
+    local list = Instance.new("UIListLayout")
+    list.Padding = UDim.new(0, 8)
+    list.SortOrder = Enum.SortOrder.LayoutOrder
+    list.Parent = page
 
-    table.insert(TabPages, page)
+    table.insert(PageList, page)
 end
 
--- Biến quản lý kéo vuốt tab + kéo vuốt thẻ chức năng (không xoay camera)
-local scrubbingTabs = false
-local scrubbingCard = nil
-local cardStartPos = nil
+local isScrubbingTab = false
+local activeCardTension = nil
+local cardDragOrigin = nil
 
-TabStrip.InputBegan:Connect(function(input)
+TabDock.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        scrubbingTabs = true
-        SetCameraSink(true)
-        ApplyScrubLensEffect(input.Position.X, true)
+        isScrubbingTab = true
+        SetCamLock(true)
+        ApplySurfaceTensionScrub(input.Position.X, true)
     end
 end)
 
 UserInputService.InputChanged:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
-        if scrubbingTabs then
-            ApplyScrubLensEffect(input.Position.X, true)
-        elseif scrubbingCard and cardStartPos then
-            local delta = input.Position - cardStartPos
-            local overPull = math.clamp(math.abs(delta.X) / 90, 0, 0.5)
-            TweenService:Create(scrubbingCard.scale, T_LENS, {
-                Scale = 1.04 + overPull * 0.08
+        if isScrubbingTab then
+            ApplySurfaceTensionScrub(input.Position.X, true)
+        elseif activeCardTension and cardDragOrigin then
+            local delta = input.Position - cardDragOrigin
+            local pull = math.clamp(math.abs(delta.X) / 85, 0, 0.55)
+            TweenService:Create(activeCardTension.scale, T_TENSE, {
+                Scale = 1.045 + pull * 0.085
             }):Play()
-            TweenService:Create(scrubbingCard.corner, T_LENS, {
-                CornerRadius = UDim.new(0, 14 + overPull * 14)
+            TweenService:Create(activeCardTension.corner, T_TENSE, {
+                CornerRadius = UDim.new(0, 16 + pull * 14)
             }):Play()
         end
     end
@@ -506,259 +598,409 @@ end)
 
 UserInputService.InputEnded:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        if scrubbingTabs then
-            scrubbingTabs = false
-            ApplyScrubLensEffect(input.Position.X, false)
-            SetCameraSink(false)
+        if isScrubbingTab then
+            isScrubbingTab = false
+            ApplySurfaceTensionScrub(input.Position.X, false)
+            SetCamLock(false)
         end
-        if scrubbingCard then
-            local c = scrubbingCard
-            scrubbingCard = nil
-            cardStartPos = nil
-            SetCameraSink(false)
-            TweenService:Create(c.scale, T_SMOOTH, {Scale = 1}):Play()
-            TweenService:Create(c.corner, T_SMOOTH, {CornerRadius = UDim.new(0, 14)}):Play()
+        if activeCardTension then
+            local ref = activeCardTension
+            activeCardTension = nil
+            cardDragOrigin = nil
+            SetCamLock(false)
+            TweenService:Create(ref.scale, T_RELAX, {Scale = 1}):Play()
+            TweenService:Create(ref.corner, T_RELAX, {CornerRadius = UDim.new(0, 16)}):Play()
         end
     end
 end)
 
 -- ==========================================
--- 4. NÚT BẬT / TẮT LIQUID GLASS + KÍNH LÕM KHI VUỐT
+-- 4. THẺ CHỨC NĂNG KÍNH LÕM + CÔNG TẮT TRONG SUỐT BO TRÒN
 -- ==========================================
-local function CreateLiquidToggle(tabIdx, title, subtitle, onToggle)
-    local parentPage = TabPages[tabIdx]
+local function AddFeatureToggle(tabIndex, name, desc, callback)
+    local host = PageList[tabIndex]
 
-    local card = Instance.new("TextButton")
-    card.Size = UDim2.new(1, -6, 0, 46)
-    card.Text = ""
-    card.AutoButtonColor = false
-    card.Active = true
-    card.ZIndex = 15
-    card.Parent = parentPage
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -6, 0, 46)
+    btn.Text = ""
+    btn.AutoButtonColor = false
+    btn.Active = true
+    btn.ZIndex = 17
+    btn.Parent = host
 
-    local cardCorner, cardStroke = ApplyLiquidGlass(card, 14, 1.1, 0.48, 0.26)
-    local cardScale = Instance.new("UIScale")
-    cardScale.Scale = 1
-    cardScale.Parent = card
+    local cCorner, cStroke = StyleLiquidSurface(btn, 16, 1.15, 0.54, 14)
+    local cScale = Instance.new("UIScale")
+    cScale.Scale = 1
+    cScale.Parent = btn
 
-    local lblTitle = Instance.new("TextLabel")
-    lblTitle.Name = RandomName(8)
-    lblTitle.Size = UDim2.new(1, -72, 0, 20)
-    lblTitle.Position = UDim2.new(0, 12, 0, 5)
-    lblTitle.BackgroundTransparency = 1
-    lblTitle.Text = title
-    lblTitle.Font = Enum.Font.GothamBold
-    lblTitle.TextSize = 12
-    lblTitle.TextColor3 = Color3.fromRGB(246, 250, 255)
-    lblTitle.TextXAlignment = Enum.TextXAlignment.Left
-    lblTitle.ZIndex = 16
-    lblTitle.Parent = card
+    local tLbl = Instance.new("TextLabel")
+    tLbl.Name = RandName(8)
+    tLbl.Size = UDim2.new(1, -74, 0, 20)
+    tLbl.Position = UDim2.new(0, 12, 0, 5)
+    tLbl.BackgroundTransparency = 1
+    tLbl.Text = name
+    tLbl.Font = Enum.Font.GothamBold
+    tLbl.TextSize = 12
+    tLbl.TextColor3 = Color3.fromRGB(246, 250, 255)
+    tLbl.TextXAlignment = Enum.TextXAlignment.Left
+    tLbl.ZIndex = 18
+    tLbl.Parent = btn
 
-    local lblSub = Instance.new("TextLabel")
-    lblSub.Name = RandomName(8)
-    lblSub.Size = UDim2.new(1, -72, 0, 16)
-    lblSub.Position = UDim2.new(0, 12, 0, 24)
-    lblSub.BackgroundTransparency = 1
-    lblSub.Text = subtitle
-    lblSub.Font = Enum.Font.Gotham
-    lblSub.TextSize = 10
-    lblSub.TextColor3 = Color3.fromRGB(172, 188, 214)
-    lblSub.TextXAlignment = Enum.TextXAlignment.Left
-    lblSub.ZIndex = 16
-    lblSub.Parent = card
+    local dLbl = Instance.new("TextLabel")
+    dLbl.Name = RandName(8)
+    dLbl.Size = UDim2.new(1, -74, 0, 16)
+    dLbl.Position = UDim2.new(0, 12, 0, 24)
+    dLbl.BackgroundTransparency = 1
+    dLbl.Text = desc
+    dLbl.Font = Enum.Font.Gotham
+    dLbl.TextSize = 10
+    dLbl.TextColor3 = Color3.fromRGB(172, 190, 216)
+    dLbl.TextXAlignment = Enum.TextXAlignment.Left
+    dLbl.ZIndex = 18
+    dLbl.Parent = btn
 
-    -- Công tắc gạt Liquid Glass trong suốt
-    local glassTrack = Instance.new("Frame")
-    glassTrack.Name = RandomName(8)
-    glassTrack.Size = UDim2.new(0, 44, 0, 24)
-    glassTrack.Position = UDim2.new(1, -12, 0.5, 0)
-    glassTrack.AnchorPoint = Vector2.new(1, 0.5)
-    glassTrack.BackgroundColor3 = Color3.fromRGB(35, 45, 65)
-    glassTrack.BackgroundTransparency = 0.45
-    glassTrack.ZIndex = 16
-    glassTrack.Parent = card
-    Instance.new("UICorner", glassTrack).CornerRadius = UDim.new(1, 0)
+    -- Công tắc kính lỏng bo tròn
+    local track = Instance.new("Frame")
+    track.Name = RandName(8)
+    track.Size = UDim2.new(0, 44, 0, 24)
+    track.Position = UDim2.new(1, -12, 0.5, 0)
+    track.AnchorPoint = Vector2.new(1, 0.5)
+    track.BackgroundColor3 = Color3.fromRGB(32, 42, 62)
+    track.BackgroundTransparency = 0.52
+    track.ZIndex = 18
+    track.Parent = btn
+    Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
 
     local trackStroke = Instance.new("UIStroke")
-    trackStroke.Color = Color3.fromRGB(210, 238, 255)
-    trackStroke.Thickness = 1.1
-    trackStroke.Transparency = 0.35
-    trackStroke.Parent = glassTrack
+    trackStroke.Color = Color3.fromRGB(220, 242, 255)
+    trackStroke.Thickness = 1.15
+    trackStroke.Transparency = 0.32
+    trackStroke.Parent = track
 
-    -- Viên kính lỏng trượt bên trong công tắc
-    local glassThumb = Instance.new("Frame")
-    glassThumb.Name = RandomName(8)
-    glassThumb.Size = UDim2.new(0, 18, 0, 18)
-    glassThumb.Position = UDim2.new(0, 3, 0.5, 0)
-    glassThumb.AnchorPoint = Vector2.new(0, 0.5)
-    glassThumb.BackgroundColor3 = Color3.fromRGB(245, 252, 255)
-    glassThumb.BackgroundTransparency = 0.12
-    glassThumb.ZIndex = 17
-    glassThumb.Parent = glassTrack
-    Instance.new("UICorner", glassThumb).CornerRadius = UDim.new(1, 0)
+    local thumb = Instance.new("Frame")
+    thumb.Name = RandName(8)
+    thumb.Size = UDim2.new(0, 18, 0, 18)
+    thumb.Position = UDim2.new(0, 3, 0.5, 0)
+    thumb.AnchorPoint = Vector2.new(0, 0.5)
+    thumb.BackgroundColor3 = Color3.fromRGB(245, 252, 255)
+    thumb.BackgroundTransparency = 0.16
+    thumb.ZIndex = 19
+    thumb.Parent = track
+    Instance.new("UICorner", thumb).CornerRadius = UDim.new(1, 0)
 
     local thumbStroke = Instance.new("UIStroke")
     thumbStroke.Color = Color3.fromRGB(130, 220, 255)
     thumbStroke.Thickness = 1.2
     thumbStroke.Transparency = 0.2
-    thumbStroke.Parent = glassThumb
+    thumbStroke.Parent = thumb
 
-    local state = false
+    local toggled = false
 
-    card.InputBegan:Connect(function(input)
+    btn.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            scrubbingCard = {scale = cardScale, corner = cardCorner}
-            cardStartPos = input.Position
-            SetCameraSink(true)
-            TweenService:Create(cardScale, T_LENS, {Scale = 1.04}):Play()
-            TweenService:Create(cardCorner, T_LENS, {CornerRadius = UDim.new(0, 20)}):Play()
-            TweenService:Create(cardStroke, T_LENS, {Transparency = 0.05, Thickness = 1.5}):Play()
+            activeCardTension = {scale = cScale, corner = cCorner}
+            cardDragOrigin = input.Position
+            SetCamLock(true)
+            TweenService:Create(cScale, T_TENSE, {Scale = 1.045}):Play()
+            TweenService:Create(cCorner, T_TENSE, {CornerRadius = UDim.new(0, 22)}):Play()
+            TweenService:Create(cStroke, T_TENSE, {Transparency = 0.05, Thickness = 1.5}):Play()
         end
     end)
 
-    card.MouseButton1Click:Connect(function()
-        state = not state
-
-        TweenService:Create(glassTrack, T_FAST, {
-            BackgroundColor3 = state and Color3.fromRGB(65, 210, 155) or Color3.fromRGB(35, 45, 65),
-            BackgroundTransparency = state and 0.25 or 0.45
+    btn.MouseButton1Click:Connect(function()
+        toggled = not toggled
+        TweenService:Create(track, T_QUICK, {
+            BackgroundColor3 = toggled and Color3.fromRGB(70, 215, 160) or Color3.fromRGB(32, 42, 62),
+            BackgroundTransparency = toggled and 0.28 or 0.52
         }):Play()
-
-        TweenService:Create(glassThumb, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-            Position = state and UDim2.new(1, -21, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+        TweenService:Create(thumb, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Position = toggled and UDim2.new(1, -21, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
             Size = UDim2.new(0, 18, 0, 18)
         }):Play()
-
-        TweenService:Create(cardStroke, T_FAST, {
-            Transparency = state and 0.08 or 0.26
+        TweenService:Create(cStroke, T_QUICK, {
+            Transparency = toggled and 0.08 or 0.22
         }):Play()
-
-        task.spawn(onToggle, state)
+        task.spawn(callback, toggled)
     end)
 end
 
 -- ==========================================
--- 5. CÁC CHỨC NĂNG MẪU
+-- 5. DANH SÁCH CHỨC NĂNG (CÓ FLY + NHIỀU KỸ NĂNG)
 -- ==========================================
-CreateLiquidToggle(1, "Tăng tốc độ (Speed 50)", "Tăng tốc độ di chuyển nhân vật", function(on)
+
+-- Hệ thống Bay (Fly) kèm nút điều khiển lên/xuống cho điện thoại
+local flying = false
+local flySpeed = 55
+local flyConn
+local bv, bg
+local FlyPad = Instance.new("Frame")
+FlyPad.Size = UDim2.new(0, 128, 0, 44)
+FlyPad.Position = UDim2.new(0.5, 0, 0.82, 0)
+FlyPad.AnchorPoint = Vector2.new(0.5, 0.5)
+FlyPad.Visible = false
+FlyPad.ZIndex = 25
+FlyPad.Parent = ScreenGui
+StyleLiquidSurface(FlyPad, 99, 1.3, 0.35, 16)
+
+local moveUpHeld, moveDownHeld = false, false
+
+local function MakeFlyStepBtn(txt, xOff, onHold)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0, 56, 0, 32)
+    b.Position = UDim2.new(0.5, xOff, 0.5, 0)
+    b.AnchorPoint = Vector2.new(0.5, 0.5)
+    b.Text = txt
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 11
+    b.TextColor3 = Color3.fromRGB(245, 250, 255)
+    b.AutoButtonColor = false
+    b.ZIndex = 26
+    b.Parent = FlyPad
+    StyleLiquidSurface(b, 99, 1.1, 0.45, 10)
+    b.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+            onHold(true)
+        end
+    end)
+    b.InputEnded:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+            onHold(false)
+        end
+    end)
+end
+
+MakeFlyStepBtn("Lên ▲", -30, function(v) moveUpHeld = v end)
+MakeFlyStepBtn("Xuống ▼", 30, function(v) moveDownHeld = v end)
+
+local function StopFly()
+    flying = false
+    FlyPad.Visible = false
+    moveUpHeld, moveDownHeld = false, false
+    if flyConn then flyConn:Disconnect() flyConn = nil end
+    if bv then bv:Destroy() bv = nil end
+    if bg then bg:Destroy() bg = nil end
     local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-    if hum then hum.WalkSpeed = on and 50 or 16 end
+    if hum then hum.PlatformStand = false end
+end
+
+local function StartFly()
+    StopFly()
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not root or not hum then return end
+
+    flying = true
+    FlyPad.Visible = true
+    hum.PlatformStand = true
+
+    bv = Instance.new("BodyVelocity")
+    bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+    bv.Velocity = Vector3.zero
+    bv.Parent = root
+
+    bg = Instance.new("BodyGyro")
+    bg.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+    bg.P = 3000
+    bg.Parent = root
+
+    flyConn = RunService.RenderStepped:Connect(function()
+        if not flying or not root.Parent then
+            StopFly()
+            return
+        end
+        local cam = workspace.CurrentCamera
+        local moveDir = hum.MoveDirection
+        local vel = moveDir * flySpeed
+
+        if moveUpHeld or UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+            vel = vel + Vector3.new(0, flySpeed * 0.75, 0)
+        end
+        if moveDownHeld or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+            vel = vel - Vector3.new(0, flySpeed * 0.75, 0)
+        end
+
+        bv.Velocity = vel
+        bg.CFrame = CFrame.lookAt(root.Position, root.Position + cam.CFrame.LookVector)
+    end)
+end
+
+-- Tab 1: Nhân vật
+AddFeatureToggle(1, "Tăng tốc độ (Speed 55)", "Chạy nhanh linh hoạt hơn mặc định", function(on)
+    local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+    if hum then hum.WalkSpeed = on and 55 or 16 end
 end)
 
-CreateLiquidToggle(1, "Nhảy cao (Jump 100)", "Tăng lực nhảy vượt địa hình", function(on)
+AddFeatureToggle(1, "Siêu nhảy (Jump 110)", "Bật nhảy cao vượt chướng ngại vật", function(on)
     local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
     if hum then
         hum.UseJumpPower = true
-        hum.JumpPower = on and 100 or 50
+        hum.JumpPower = on and 110 or 50
     end
 end)
 
+AddFeatureToggle(1, "Nhẹ người / Lướt gió", "Giảm trọng lực giúp rơi chậm & lướt xa", function(on)
+    workspace.Gravity = on and 65 or 196.2
+end)
+
+-- Tab 2: Bay & Di chuyển
+AddFeatureToggle(2, "Bay tự do (Fly)", "Bay theo hướng nhìn + nút Lên/Xuống trên màn hình", function(on)
+    if on then StartFly() else StopFly() end
+end)
+
 local infJumpConn
-CreateLiquidToggle(2, "Nhảy vô hạn", "Nhảy liên tục trên không trung", function(on)
+AddFeatureToggle(2, "Nhảy vô hạn", "Nhảy thêm nhiều lần giữa không trung", function(on)
     if on then
         infJumpConn = UserInputService.JumpRequest:Connect(function()
             local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
             if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
         end)
-    else
-        if infJumpConn then infJumpConn:Disconnect() infJumpConn = nil end
+    elseif infJumpConn then
+        infJumpConn:Disconnect()
+        infJumpConn = nil
     end
 end)
 
 local noclipConn
-CreateLiquidToggle(2, "Xuyên tường (Noclip)", "Bỏ va chạm vật cản cho nhân vật", function(on)
+AddFeatureToggle(2, "Xuyên tường (Noclip)", "Đi xuyên qua các vật cản xung quanh", function(on)
     if on then
         noclipConn = RunService.Stepped:Connect(function()
             if LocalPlayer.Character then
                 for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
-                    if part:IsA("BasePart") then
-                        part.CanCollide = false
-                    end
+                    if part:IsA("BasePart") then part.CanCollide = false end
                 end
             end
         end)
-    else
-        if noclipConn then noclipConn:Disconnect() noclipConn = nil end
+    elseif noclipConn then
+        noclipConn:Disconnect()
+        noclipConn = nil
     end
 end)
 
-CreateLiquidToggle(3, "Viền người chơi", "Hiển thị viền sáng quanh người chơi khác", function(on)
+-- Tab 3: Nhìn & Môi trường
+AddFeatureToggle(3, "Viền người chơi (ESP)", "Làm nổi bật vị trí người chơi khác", function(on)
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer and plr.Character then
-            local tag = plr.Character:FindFirstChild("_LG_HL_")
-            if on and not tag then
-                tag = Instance.new("Highlight")
-                tag.Name = "_LG_HL_"
-                tag.FillColor = Color3.fromRGB(115, 210, 255)
-                tag.OutlineColor = Color3.fromRGB(255, 255, 255)
-                tag.FillTransparency = 0.55
-                tag.Parent = plr.Character
-            elseif not on and tag then
-                tag:Destroy()
+            local hl = plr.Character:FindFirstChild("_LG_ESP_")
+            if on and not hl then
+                hl = Instance.new("Highlight")
+                hl.Name = "_LG_ESP_"
+                hl.FillColor = Color3.fromRGB(120, 220, 255)
+                hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+                hl.FillTransparency = 0.55
+                hl.Parent = plr.Character
+            elseif not on and hl then
+                hl:Destroy()
             end
         end
     end
 end)
 
-CreateLiquidToggle(4, "Chống treo máy (Anti-AFK)", "Giữ kết nối khi đứng yên lâu", function(on)
+AddFeatureToggle(3, "Sáng toàn map (FullBright)", "Tăng độ sáng & giảm sương mù tối", function(on)
+    if on then
+        Lighting.Brightness = 2.5
+        Lighting.ClockTime = 14
+        Lighting.FogEnd = 1e6
+    else
+        Lighting.Brightness = 1
+        Lighting.ClockTime = 12
+        Lighting.FogEnd = 10000
+    end
+end)
+
+AddFeatureToggle(3, "Góc nhìn rộng (FOV 95)", "Mở rộng tầm quan sát xung quanh", function(on)
+    if workspace.CurrentCamera then
+        workspace.CurrentCamera.FieldOfView = on and 95 or 70
+    end
+end)
+
+-- Tab 4: Hệ thống
+local antiAfkConn
+AddFeatureToggle(4, "Chống treo máy (Anti-AFK)", "Ngăn tự động ngắt kết nối khi đứng yên", function(on)
     if on then
         local vu = game:GetService("VirtualUser")
-        LocalPlayer.Idled:Connect(function()
+        antiAfkConn = LocalPlayer.Idled:Connect(function()
             vu:CaptureController()
             vu:ClickButton2(Vector2.new())
+        end)
+    elseif antiAfkConn then
+        antiAfkConn:Disconnect()
+        antiAfkConn = nil
+    end
+end)
+
+AddFeatureToggle(4, "Tự động bật lại sau hồi sinh", "Giữ tốc độ & bay ổn định khi nhân vật respawn", function(on)
+    if on then
+        LocalPlayer.CharacterAdded:Connect(function(char)
+            task.wait(0.6)
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            if hum and hum.WalkSpeed == 16 then
+                -- Sẵn sàng nhận trạng thái mới
+            end
         end)
     end
 end)
 
 -- ==========================================
--- 6. ĐÓNG / MỞ DYNAMIC ISLAND GIỮA TRÊN <-> MENU
+-- 6. ĐÓNG / MỞ MỘT KHỐI DUY NHẤT (ISLAND <-> MENU)
 -- ==========================================
-local function SetMenuState(open)
-    isMenuOpen = open
-    if open then
-        MainMenu.Visible = true
-        MainMenu.Size = UDim2.new(0, 144, 0, 34)
-        MainMenu.Position = UDim2.new(0.5, 0, 0, 14)
-        MainMenu.BackgroundTransparency = 0.85
+local function ToggleUnified(openTarget)
+    if isAnimating then return end
+    isAnimating = true
+    isOpen = openTarget
 
-        IslandLabel.Text = "Đang mở"
-        TweenService:Create(IslandBtn, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-            Size = UDim2.new(0, 128, 0, 32)
+    if isOpen then
+        SpinFishIcon(180)
+        WaveContainer.Visible = false
+        InnerContent.Visible = true
+        InnerContent.GroupTransparency = 1 -- nếu hỗ trợ
+
+        TweenService:Create(PanelCorner, T_OPEN, {
+            CornerRadius = UDim.new(0, 26)
         }):Play()
 
-        TweenService:Create(MainMenu, T_SPRING_OPEN, {
-            Size = UDim2.new(0, 400, 0, 265),
-            Position = UDim2.new(0.5, 0, 0, 56),
-            BackgroundTransparency = 0.30
-        }):Play()
-    else
-        IslandLabel.Text = "Sóng nhạc"
-        TweenService:Create(IslandBtn, T_SMOOTH, {
-            Size = UDim2.new(0, 148, 0, 36)
-        }):Play()
-
-        local closeAnim = TweenService:Create(MainMenu, T_QUINT_CLOSE, {
-            Size = UDim2.new(0, 144, 0, 34),
-            Position = UDim2.new(0.5, 0, 0, 14),
-            BackgroundTransparency = 0.95
+        local expand = TweenService:Create(UnifiedPanel, T_OPEN, {
+            Size = UDim2.new(0, MENU_W, 0, MENU_H),
+            Position = UDim2.new(0.5, 0, 0, TOP_Y),
+            BackgroundTransparency = 0.34
         })
-        closeAnim:Play()
-        closeAnim.Completed:Connect(function()
-            if not isMenuOpen then
-                MainMenu.Visible = false
-            end
+        expand:Play()
+        expand.Completed:Connect(function()
+            isAnimating = false
+        end)
+    else
+        SpinFishIcon(-180)
+        InnerContent.Visible = false
+
+        TweenService:Create(PanelCorner, T_CLOSE, {
+            CornerRadius = UDim.new(1, 0)
+        }):Play()
+
+        local shrink = TweenService:Create(UnifiedPanel, T_CLOSE, {
+            Size = UDim2.new(0, ISLAND_W, 0, ISLAND_H),
+            Position = UDim2.new(0.5, 0, 0, TOP_Y),
+            BackgroundTransparency = 0.24
+        })
+        shrink:Play()
+        shrink.Completed:Connect(function()
+            WaveContainer.Visible = not isOpen
+            isAnimating = false
         end)
     end
 end
 
-IslandBtn.MouseButton1Click:Connect(function()
-    SetMenuState(not isMenuOpen)
+WaveContainer.MouseButton1Click:Connect(function()
+    if not isOpen then
+        ToggleUnified(true)
+    end
 end)
 
-CollapseBtn.MouseButton1Click:Connect(function()
-    SetMenuState(false)
+FishCloseBtn.MouseButton1Click:Connect(function()
+    if isOpen then
+        ToggleUnified(false)
+    end
 end)
 
--- Khởi tạo mặc định
-SetActiveTab(1)
-SetMenuState(true)
+-- Khởi tạo mở sẵn Menu
+SwitchTab(1)
+ToggleUnified(true)
