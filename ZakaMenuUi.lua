@@ -1,15 +1,15 @@
 --[[
-    Liquid Glass Surface Menu - Fixed & Enhanced Build
-    - Unified Dynamic Island <-> Menu animation (no stuck state, no clipped glow)
-    - Pure animated sound wave when collapsed (zero text) + spinning fish icon button
-    - Spirit Out-of-Body Fly -> Re-enter Teleport skill
-    - Auto Re-Open menu on server hop + Rejoin / Random Server / Least Players Server
+    Liquid Glass Surface Menu + DOORS Mode Switcher
+    - Single unified interface: Confirm -> Smooth morph into DOORS mode -> Tap back to return
+    - Keeps core DOORS features: Center Crosshair, Quick Keys + Key Visualizer, Lock Engines
+    - Keeps Smart Dynamic Island (wave / HP% / alerts), spinning fish button, astral travel & server hop
 ]]
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ContextActionService = game:GetService("ContextActionService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 local HttpService = game:GetService("HttpService")
@@ -19,58 +19,55 @@ local CoreGui = game:GetService("CoreGui")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
-local function RandStr(len)
+local function RandName(len)
     len = len or 12
-    local chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-    local t = table.create(len)
+    local pool = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    local buf = table.create(len)
     for i = 1, len do
-        local r = math.random(1, #chars)
-        t[i] = string.sub(chars, r, r)
+        local idx = math.random(1, #pool)
+        buf[i] = string.sub(pool, idx, idx)
     end
-    return table.concat(t)
+    return table.concat(buf)
 end
 
-local UI_TAG_ATTR = "_LG_CORE_TAG_"
-local function PurgePreviousUI()
-    for _, container in ipairs({(gethui and gethui()), CoreGui, PlayerGui}) do
-        if container then
-            for _, obj in ipairs(container:GetChildren()) do
-                if obj:IsA("ScreenGui") and obj:GetAttribute(UI_TAG_ATTR) then
-                    pcall(function() obj:Destroy() end)
-                end
+local UI_MARKER = "_LG_DOORS_SWITCH_V5_"
+for _, root in ipairs({(gethui and gethui()), CoreGui, PlayerGui}) do
+    if root then
+        for _, child in ipairs(root:GetChildren()) do
+            if child:IsA("ScreenGui") and child:GetAttribute(UI_MARKER) then
+                pcall(function() child:Destroy() end)
             end
         end
     end
 end
-PurgePreviousUI()
 
 local GuiParent = (gethui and gethui()) or CoreGui or PlayerGui
 
--- Tween mượt
-local T_EXPAND   = TweenInfo.new(0.46, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local T_COLLAPSE = TweenInfo.new(0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
+local T_EXPAND   = TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local T_COLLAPSE = TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
 local T_TENSION  = TweenInfo.new(0.13, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local T_SPRING   = TweenInfo.new(0.38, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local T_SWITCH   = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local T_ISLAND   = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = RandStr(16)
+ScreenGui.Name = RandName(16)
 ScreenGui.ResetOnSpawn = false
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.DisplayOrder = 999999
-ScreenGui:SetAttribute(UI_TAG_ATTR, true)
+ScreenGui:SetAttribute(UI_MARKER, true)
 ScreenGui.Parent = GuiParent
 
--- Chống xoay camera khi giữ kéo tab hoặc ô chức năng
-local sinkActionId = "LG_Sink_" .. RandStr(8)
-local isSinkingInput = false
-local function SetInputSink(enable)
-    if enable == isSinkingInput then return end
-    isSinkingInput = enable
-    if enable then
+-- Chống xoay camera khi kéo vuốt trên UI
+local sinkId = "LG_Sink_" .. RandName(8)
+local sinking = false
+local function SetSink(on)
+    if on == sinking then return end
+    sinking = on
+    if on then
         ContextActionService:BindActionAtPriority(
-            sinkActionId,
+            sinkId,
             function() return Enum.ContextActionResult.Sink end,
             false,
             Enum.ContextActionPriority.High.Value + 1000,
@@ -79,51 +76,50 @@ local function SetInputSink(enable)
             Enum.UserInputType.MouseButton1
         )
     else
-        pcall(function() ContextActionService:UnbindAction(sinkActionId) end)
+        pcall(function() ContextActionService:UnbindAction(sinkId) end)
     end
 end
 
--- Hàm tạo kính lỏng + viền sáng chạy + bóng đổ mềm (không làm hỏng bố cục)
-local function ApplyGlassSurface(target, radiusPx, strokePx, bgTrans, enableShadow)
-    target.Name = RandStr(10)
-    target.BackgroundColor3 = Color3.fromRGB(16, 21, 32)
-    target.BackgroundTransparency = bgTrans or 0.34
-    target.BorderSizePixel = 0
+-- Hàm tạo mặt kính lỏng + viền sáng + luồng sáng lướt
+local function ApplyGlass(obj, radiusPx, strokePx, bgTrans)
+    obj.Name = RandName(10)
+    obj.BackgroundColor3 = Color3.fromRGB(16, 21, 32)
+    obj.BackgroundTransparency = bgTrans or 0.34
+    obj.BorderSizePixel = 0
 
     local corner = Instance.new("UICorner")
-    corner.Name = RandStr(8)
+    corner.Name = RandName(8)
     corner.CornerRadius = UDim.new(0, radiusPx or 18)
-    corner.Parent = target
+    corner.Parent = obj
 
     local stroke = Instance.new("UIStroke")
-    stroke.Name = RandStr(8)
-    stroke.Thickness = strokePx or 1.4
+    stroke.Name = RandName(8)
+    stroke.Thickness = strokePx or 1.35
     stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
     stroke.Transparency = 0.2
-    stroke.Parent = target
+    stroke.Parent = obj
 
     local grad = Instance.new("UIGradient")
-    grad.Name = RandStr(8)
+    grad.Name = RandName(8)
     grad.Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
         ColorSequenceKeypoint.new(0.35, Color3.fromRGB(115, 220, 255)),
         ColorSequenceKeypoint.new(0.7, Color3.fromRGB(195, 145, 255)),
         ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 255, 255))
     })
-    grad.Rotation = 30
+    grad.Rotation = 35
     grad.Parent = stroke
 
-    -- Ánh sáng kính lỏng lướt ngang
     local sheen = Instance.new("Frame")
-    sheen.Name = RandStr(8)
-    sheen.Size = UDim2.new(0.32, 0, 2.2, 0)
+    sheen.Name = RandName(8)
+    sheen.Size = UDim2.new(0.3, 0, 2.2, 0)
     sheen.Position = UDim2.new(-0.45, 0, -0.6, 0)
     sheen.Rotation = 24
     sheen.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
     sheen.BackgroundTransparency = 0.88
     sheen.BorderSizePixel = 0
-    sheen.ZIndex = (target.ZIndex or 2) + 1
-    sheen.Parent = target
+    sheen.ZIndex = (obj.ZIndex or 2) + 1
+    sheen.Parent = obj
 
     local sheenGrad = Instance.new("UIGradient")
     sheenGrad.Transparency = NumberSequence.new({
@@ -133,84 +129,138 @@ local function ApplyGlassSurface(target, radiusPx, strokePx, bgTrans, enableShad
     })
     sheenGrad.Parent = sheen
 
-    local shadowObj
-    if enableShadow then
-        shadowObj = Instance.new("ImageLabel")
-        shadowObj.Name = RandStr(8)
-        shadowObj.Size = UDim2.new(1, 36, 1, 36)
-        shadowObj.Position = UDim2.new(0.5, 0, 0.5, 8)
-        shadowObj.AnchorPoint = Vector2.new(0.5, 0.5)
-        shadowObj.BackgroundTransparency = 1
-        shadowObj.Image = "rbxassetid://5028857084"
-        shadowObj.ImageColor3 = Color3.fromRGB(3, 6, 14)
-        shadowObj.ImageTransparency = 0.55
-        shadowObj.ZIndex = math.max(1, (target.ZIndex or 3) - 2)
-        shadowObj.Parent = ScreenGui
-    end
-
     task.spawn(function()
-        local sPos = -0.45
-        while target.Parent and ScreenGui.Parent do
+        local pos = -0.45
+        while obj.Parent and ScreenGui.Parent do
             grad.Rotation = (grad.Rotation + 1.35) % 360
-            sPos = sPos + 0.011
-            if sPos > 1.4 then sPos = -0.45 end
-            sheen.Position = UDim2.new(sPos, 0, -0.6, 0)
-
-            if shadowObj and shadowObj.Parent then
-                shadowObj.Visible = target.Visible
-                local absPos = target.AbsolutePosition
-                local absSize = target.AbsoluteSize
-                shadowObj.Position = UDim2.new(0, absPos.X + absSize.X * 0.5, 0, absPos.Y + absSize.Y * 0.5 + 8)
-                shadowObj.Size = UDim2.new(0, absSize.X + 36, 0, absSize.Y + 36)
-            end
+            pos = pos + 0.011
+            if pos > 1.4 then pos = -0.45 end
+            sheen.Position = UDim2.new(pos, 0, -0.6, 0)
             RunService.RenderStepped:Wait()
         end
     end)
 
-    return corner, stroke, shadowObj
+    return corner, stroke
 end
 
 -- ==========================================
--- 1. KHỐI THỐNG NHẤT DYNAMIC ISLAND <-> MENU
+-- 1. TÂM NGẮM GỐC DOORS & KEY VISUALIZER
 -- ==========================================
-local ISLAND_W, ISLAND_H = 140, 36
-local MENU_W, MENU_H = 420, 290
-local TOP_OFFSET = 14
+local CenterDot = Instance.new("Frame")
+CenterDot.Name = RandName(8)
+CenterDot.Size = UDim2.new(0, 5, 0, 5)
+CenterDot.AnchorPoint = Vector2.new(0.5, 0.5)
+CenterDot.Position = UDim2.new(0.5, 0, 0.5, 0)
+CenterDot.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+CenterDot.BackgroundTransparency = 0.05
+CenterDot.BorderSizePixel = 0
+CenterDot.Visible = false
+CenterDot.ZIndex = 5
+CenterDot.Parent = ScreenGui
+Instance.new("UICorner", CenterDot).CornerRadius = UDim.new(1, 0)
+
+local CenterDotStroke = Instance.new("UIStroke")
+CenterDotStroke.Color = Color3.fromRGB(10, 14, 22)
+CenterDotStroke.Thickness = 1.2
+CenterDotStroke.Transparency = 0.25
+CenterDotStroke.Parent = CenterDot
+
+local VisBar = Instance.new("Frame")
+VisBar.Name = RandName(8)
+VisBar.Size = UDim2.new(0, 360, 0, 42)
+VisBar.Position = UDim2.new(0.02, 0, 0.84, 0)
+VisBar.BackgroundTransparency = 1
+VisBar.Visible = false
+VisBar.ZIndex = 6
+VisBar.Parent = ScreenGui
+
+local VisLayout = Instance.new("UIListLayout")
+VisLayout.FillDirection = Enum.FillDirection.Horizontal
+VisLayout.SortOrder = Enum.SortOrder.LayoutOrder
+VisLayout.Padding = UDim.new(0, 8)
+VisLayout.Parent = VisBar
+
+local activeKeyBadges = {}
+local visCycleHue = 0
+
+RunService.RenderStepped:Connect(function(dt)
+    visCycleHue = (visCycleHue + dt * 0.75) % 1
+    local col = Color3.fromHSV(visCycleHue, 0.85, 1)
+    for _, item in pairs(activeKeyBadges) do
+        if item and item.stroke and item.stroke.Parent then
+            item.stroke.Color = col
+        end
+    end
+end)
+
+local function ShowKeyBadge(name)
+    if not VisBar.Visible or activeKeyBadges[name] then return end
+    local badge = Instance.new("TextLabel")
+    badge.Name = RandName(6)
+    badge.Size = UDim2.new(0, 44, 0, 38)
+    badge.Text = name
+    badge.Font = Enum.Font.GothamBold
+    badge.TextSize = 11
+    badge.TextColor3 = Color3.fromRGB(255, 255, 255)
+    badge.ZIndex = 7
+    badge.Parent = VisBar
+    local _, st = ApplyGlass(badge, 12, 1.8, 0.45)
+    activeKeyBadges[name] = {frame = badge, stroke = st}
+end
+
+local function HideKeyBadge(name)
+    local item = activeKeyBadges[name]
+    if item then
+        pcall(function() item.frame:Destroy() end)
+        activeKeyBadges[name] = nil
+    end
+end
+
+-- ==========================================
+-- 2. DYNAMIC ISLAND THÔNG MINH (SÓNG + % MÁU + CẢNH BÁO)
+-- ==========================================
+local ISLAND_BASE_W, ISLAND_BASE_H = 140, 36
+local ISLAND_ALERT_W, ISLAND_ALERT_H = 232, 42
+local MAIN_W, MAIN_H = 420, 290
+local DOORS_W, DOORS_H = 470, 296
+local TOP_Y = 14
 
 local menuExpanded = false
+local activeMode = "MAIN" -- "MAIN" | "DOORS"
 local animBusy = false
+local alertExpireAt = 0
 
 local MainShell = Instance.new("Frame")
-MainShell.Size = UDim2.new(0, ISLAND_W, 0, ISLAND_H)
-MainShell.Position = UDim2.new(0.5, 0, 0, TOP_OFFSET)
+MainShell.Size = UDim2.new(0, MAIN_W, 0, MAIN_H)
+MainShell.Position = UDim2.new(0.5, 0, 0, TOP_Y)
 MainShell.AnchorPoint = Vector2.new(0.5, 0)
 MainShell.Active = true
 MainShell.ClipsDescendants = true
 MainShell.ZIndex = 15
 MainShell.Parent = ScreenGui
 
-local ShellCorner, ShellStroke = ApplyGlassSurface(MainShell, 99, 1.5, 0.25, true)
+local ShellCorner, ShellStroke = ApplyGlass(MainShell, 26, 1.5, 0.32)
 
--- Vùng sóng nhạc & sóng âm thanh động khi thu gọn (chỉ có sóng, không chữ)
-local WaveHitButton = Instance.new("TextButton")
-WaveHitButton.Name = RandStr(8)
-WaveHitButton.Size = UDim2.new(1, 0, 1, 0)
-WaveHitButton.Position = UDim2.new(0, 0, 0, 0)
-WaveHitButton.BackgroundTransparency = 1
-WaveHitButton.Text = ""
-WaveHitButton.AutoButtonColor = false
-WaveHitButton.Active = true
-WaveHitButton.ZIndex = 25
-WaveHitButton.Parent = MainShell
+-- Sóng nhạc khi thu gọn (không chữ)
+local WaveZone = Instance.new("TextButton")
+WaveZone.Name = RandName(8)
+WaveZone.Size = UDim2.new(1, 0, 1, 0)
+WaveZone.BackgroundTransparency = 1
+WaveZone.Text = ""
+WaveZone.AutoButtonColor = false
+WaveZone.Active = true
+WaveZone.Visible = false
+WaveZone.ZIndex = 25
+WaveZone.Parent = MainShell
 
 local SoundRing = Instance.new("Frame")
-SoundRing.Name = RandStr(8)
+SoundRing.Name = RandName(8)
 SoundRing.Size = UDim2.new(0, 22, 0, 22)
 SoundRing.Position = UDim2.new(0.5, 0, 0.5, 0)
 SoundRing.AnchorPoint = Vector2.new(0.5, 0.5)
 SoundRing.BackgroundTransparency = 1
 SoundRing.ZIndex = 26
-SoundRing.Parent = WaveHitButton
+SoundRing.Parent = WaveZone
 Instance.new("UICorner", SoundRing).CornerRadius = UDim.new(1, 0)
 
 local SoundRingStroke = Instance.new("UIStroke")
@@ -219,95 +269,200 @@ SoundRingStroke.Thickness = 1.5
 SoundRingStroke.Transparency = 0.2
 SoundRingStroke.Parent = SoundRing
 
-local waveColumns = {}
-local COL_NUM = 7
-local COL_STEP = 6.5
-local totalWaveW = (COL_NUM - 1) * COL_STEP + 3
-
-for i = 1, COL_NUM do
-    local col = Instance.new("Frame")
-    col.Name = RandStr(6)
-    col.Size = UDim2.new(0, 3, 0, 6)
-    col.Position = UDim2.new(0.5, -totalWaveW / 2 + (i - 1) * COL_STEP + 1.5, 0.5, 0)
-    col.AnchorPoint = Vector2.new(0.5, 0.5)
-    col.BackgroundColor3 = Color3.fromRGB(140, 225, 255)
-    col.BorderSizePixel = 0
-    col.ZIndex = 27
-    col.Parent = WaveHitButton
-    Instance.new("UICorner", col).CornerRadius = UDim.new(1, 0)
-    table.insert(waveColumns, col)
+local waveBars = {}
+local BAR_N = 7
+local BAR_STEP = 6.5
+local barSpan = (BAR_N - 1) * BAR_STEP + 3
+for i = 1, BAR_N do
+    local b = Instance.new("Frame")
+    b.Name = RandName(6)
+    b.Size = UDim2.new(0, 3, 0, 6)
+    b.Position = UDim2.new(0.5, -barSpan / 2 + (i - 1) * BAR_STEP + 1.5, 0.5, 0)
+    b.AnchorPoint = Vector2.new(0.5, 0.5)
+    b.BackgroundColor3 = Color3.fromRGB(140, 225, 255)
+    b.BorderSizePixel = 0
+    b.ZIndex = 27
+    b.Parent = WaveZone
+    Instance.new("UICorner", b).CornerRadius = UDim.new(1, 0)
+    table.insert(waveBars, b)
 end
+
+-- Vùng thông báo gọn trên Dynamic Island (% HP / cảnh báo / hồi chiêu)
+local AlertZone = Instance.new("TextButton")
+AlertZone.Name = RandName(8)
+AlertZone.Size = UDim2.new(1, -16, 1, -8)
+AlertZone.Position = UDim2.new(0.5, 0, 0.5, 0)
+AlertZone.AnchorPoint = Vector2.new(0.5, 0.5)
+AlertZone.BackgroundTransparency = 1
+AlertZone.Text = ""
+AlertZone.AutoButtonColor = false
+AlertZone.Active = true
+AlertZone.Visible = false
+AlertZone.ZIndex = 28
+AlertZone.Parent = MainShell
+
+local AlertDot = Instance.new("Frame")
+AlertDot.Name = RandName(6)
+AlertDot.Size = UDim2.new(0, 8, 0, 8)
+AlertDot.Position = UDim2.new(0, 6, 0.5, 0)
+AlertDot.AnchorPoint = Vector2.new(0, 0.5)
+AlertDot.BackgroundColor3 = Color3.fromRGB(255, 105, 115)
+AlertDot.BorderSizePixel = 0
+AlertDot.ZIndex = 29
+AlertDot.Parent = AlertZone
+Instance.new("UICorner", AlertDot).CornerRadius = UDim.new(1, 0)
+
+local AlertText = Instance.new("TextLabel")
+AlertText.Name = RandName(8)
+AlertText.Size = UDim2.new(1, -24, 0.55, 0)
+AlertText.Position = UDim2.new(0, 20, 0, 1)
+AlertText.BackgroundTransparency = 1
+AlertText.Text = ""
+AlertText.Font = Enum.Font.GothamBold
+AlertText.TextSize = 10.5
+AlertText.TextColor3 = Color3.fromRGB(255, 255, 255)
+AlertText.TextXAlignment = Enum.TextXAlignment.Left
+AlertText.TextTruncate = Enum.TextTruncate.AtEnd
+AlertText.ZIndex = 29
+AlertText.Parent = AlertZone
+
+local HpTrack = Instance.new("Frame")
+HpTrack.Name = RandName(8)
+HpTrack.Size = UDim2.new(1, -26, 0, 4)
+HpTrack.Position = UDim2.new(0, 20, 1, -7)
+HpTrack.BackgroundColor3 = Color3.fromRGB(45, 55, 75)
+HpTrack.BackgroundTransparency = 0.35
+HpTrack.BorderSizePixel = 0
+HpTrack.Visible = false
+HpTrack.ZIndex = 29
+HpTrack.Parent = AlertZone
+Instance.new("UICorner", HpTrack).CornerRadius = UDim.new(1, 0)
+
+local HpFill = Instance.new("Frame")
+HpFill.Name = RandName(8)
+HpFill.Size = UDim2.new(1, 0, 1, 0)
+HpFill.BackgroundColor3 = Color3.fromRGB(85, 235, 155)
+HpFill.BorderSizePixel = 0
+HpFill.ZIndex = 30
+HpFill.Parent = HpTrack
+Instance.new("UICorner", HpFill).CornerRadius = UDim.new(1, 0)
+
+local function PushIslandAlert(kind, msg, sec, ratio, dotColor)
+    if menuExpanded then return end
+    alertExpireAt = os.clock() + (sec or 2.4)
+    AlertText.Text = tostring(msg or "")
+    AlertDot.BackgroundColor3 = dotColor or Color3.fromRGB(125, 225, 255)
+
+    if kind == "hp" and type(ratio) == "number" then
+        local r = math.clamp(ratio, 0, 1)
+        HpTrack.Visible = true
+        TweenService:Create(HpFill, T_TENSION, {
+            Size = UDim2.new(r, 0, 1, 0),
+            BackgroundColor3 = r < 0.35 and Color3.fromRGB(255, 85, 95)
+                or (r < 0.65 and Color3.fromRGB(255, 195, 75) or Color3.fromRGB(85, 235, 155))
+        }):Play()
+    else
+        HpTrack.Visible = false
+    end
+
+    WaveZone.Visible = false
+    AlertZone.Visible = true
+    TweenService:Create(MainShell, T_ISLAND, {
+        Size = UDim2.new(0, ISLAND_ALERT_W, 0, ISLAND_ALERT_H),
+        Position = UDim2.new(0.5, 0, 0, TOP_Y)
+    }):Play()
+end
+
+local prevHealth = nil
+local function HookCharacterHealth(char)
+    local hum = char and char:WaitForChild("Humanoid", 5)
+    if not hum then return end
+    prevHealth = hum.Health
+    hum.HealthChanged:Connect(function(newHp)
+        if prevHealth ~= nil and newHp < prevHealth and hum.MaxHealth > 0 then
+            local pct = math.clamp(math.floor((newHp / hum.MaxHealth) * 100 + 0.5), 0, 100)
+            PushIslandAlert("hp", string.format("Máu còn %d%%", pct), 2.2, newHp / hum.MaxHealth, Color3.fromRGB(255, 105, 115))
+        end
+        prevHealth = newHp
+    end)
+end
+if LocalPlayer.Character then task.spawn(HookCharacterHealth, LocalPlayer.Character) end
+LocalPlayer.CharacterAdded:Connect(function(c) task.spawn(HookCharacterHealth, c) end)
 
 task.spawn(function()
     local phase = 0
-    local pulse = 0
+    local ringT = 0
     while MainShell.Parent and ScreenGui.Parent do
         phase = phase + 0.18
-        pulse = (pulse + 0.024) % 1
-
+        ringT = (ringT + 0.024) % 1
         if not menuExpanded then
-            WaveHitButton.Visible = true
-            for idx, col in ipairs(waveColumns) do
-                local distCenter = math.abs(idx - (COL_NUM + 1) / 2)
-                local env = 1 - distCenter * 0.15
-                local val = math.abs(math.sin(phase * 1.15 + idx * 0.9)) * env
-                col.Size = UDim2.new(0, 3, 0, 4 + val * 16)
-                col.BackgroundColor3 = Color3.fromRGB(
-                    math.floor(110 + val * 125),
-                    math.floor(195 + val * 55),
-                    255
-                )
+            if os.clock() > alertExpireAt and AlertZone.Visible then
+                AlertZone.Visible = false
+                WaveZone.Visible = true
+                TweenService:Create(MainShell, T_ISLAND, {
+                    Size = UDim2.new(0, ISLAND_BASE_W, 0, ISLAND_BASE_H),
+                    Position = UDim2.new(0.5, 0, 0, TOP_Y)
+                }):Play()
             end
-            local sc = 0.65 + pulse * 1.45
-            SoundRing.Size = UDim2.new(0, 20 * sc, 0, 20 * sc)
-            SoundRingStroke.Transparency = 0.12 + pulse * 0.88
+            if WaveZone.Visible then
+                for idx, col in ipairs(waveBars) do
+                    local d = math.abs(idx - (BAR_N + 1) / 2)
+                    local env = 1 - d * 0.15
+                    local amp = math.abs(math.sin(phase * 1.15 + idx * 0.9)) * env
+                    col.Size = UDim2.new(0, 3, 0, 4 + amp * 16)
+                    col.BackgroundColor3 = Color3.fromRGB(math.floor(110 + amp * 125), math.floor(195 + amp * 55), 255)
+                end
+                local sc = 0.65 + ringT * 1.45
+                SoundRing.Size = UDim2.new(0, 20 * sc, 0, 20 * sc)
+                SoundRingStroke.Transparency = 0.12 + ringT * 0.88
+            end
         else
-            WaveHitButton.Visible = false
+            WaveZone.Visible = false
+            AlertZone.Visible = false
         end
         RunService.RenderStepped:Wait()
     end
 end)
 
 -- ==========================================
--- 2. NỘI DUNG MENU BÊN TRONG
+-- 3. NỘI DUNG MENU CHÍNH (MAIN VIEW)
 -- ==========================================
-local MenuBody = Instance.new("Frame")
-MenuBody.Name = RandStr(8)
-MenuBody.Size = UDim2.new(1, 0, 1, 0)
-MenuBody.BackgroundTransparency = 1
-MenuBody.Visible = false
-MenuBody.ZIndex = 16
-MenuBody.Parent = MainShell
+local MainView = Instance.new("Frame")
+MainView.Name = RandName(8)
+MainView.Size = UDim2.new(1, 0, 1, 0)
+MainView.BackgroundTransparency = 1
+MainView.Visible = true
+MainView.ZIndex = 16
+MainView.Parent = MainShell
 
--- Thanh trên gồm badge bo tròn & nút icon con cá xoay tròn
-local TopHeader = Instance.new("Frame")
-TopHeader.Name = RandStr(8)
-TopHeader.Size = UDim2.new(1, -24, 0, 38)
-TopHeader.Position = UDim2.new(0, 12, 0, 10)
-TopHeader.BackgroundTransparency = 1
-TopHeader.ZIndex = 18
-TopHeader.Parent = MenuBody
+local HeaderBar = Instance.new("Frame")
+HeaderBar.Name = RandName(8)
+HeaderBar.Size = UDim2.new(1, -24, 0, 38)
+HeaderBar.Position = UDim2.new(0, 12, 0, 10)
+HeaderBar.BackgroundTransparency = 1
+HeaderBar.ZIndex = 18
+HeaderBar.Parent = MainView
 
 local BrandPill = Instance.new("Frame")
 BrandPill.Size = UDim2.new(0, 134, 1, 0)
 BrandPill.Position = UDim2.new(0, 0, 0, 0)
 BrandPill.ZIndex = 18
-BrandPill.Parent = TopHeader
-ApplyGlassSurface(BrandPill, 99, 1.15, 0.45, false)
+BrandPill.Parent = HeaderBar
+ApplyGlass(BrandPill, 99, 1.15, 0.45)
 
-local BrandTitle = Instance.new("TextLabel")
-BrandTitle.Name = RandStr(8)
-BrandTitle.Size = UDim2.new(1, -14, 1, 0)
-BrandTitle.Position = UDim2.new(0, 7, 0, 0)
-BrandTitle.BackgroundTransparency = 1
-BrandTitle.Text = "ASTRAL GLASS"
-BrandTitle.Font = Enum.Font.GothamBlack
-BrandTitle.TextSize = 11
-BrandTitle.TextColor3 = Color3.fromRGB(245, 250, 255)
-BrandTitle.ZIndex = 19
-BrandTitle.Parent = BrandPill
+local BrandLbl = Instance.new("TextLabel")
+BrandLbl.Name = RandName(8)
+BrandLbl.Size = UDim2.new(1, -14, 1, 0)
+BrandLbl.Position = UDim2.new(0, 7, 0, 0)
+BrandLbl.BackgroundTransparency = 1
+BrandLbl.Text = "ASTRAL GLASS"
+BrandLbl.Font = Enum.Font.GothamBlack
+BrandLbl.TextSize = 11
+BrandLbl.TextColor3 = Color3.fromRGB(245, 250, 255)
+BrandLbl.ZIndex = 19
+BrandLbl.Parent = BrandPill
 
--- Nút Icon Con Cá bo tròn trong suốt + xoay tròn khi đóng/mở
+-- Nút Icon Con Cá xoay tròn để thu gọn về Dynamic Island
 local FishBtn = Instance.new("TextButton")
 FishBtn.Size = UDim2.new(0, 38, 0, 38)
 FishBtn.Position = UDim2.new(1, 0, 0, 0)
@@ -316,24 +471,24 @@ FishBtn.Text = ""
 FishBtn.AutoButtonColor = false
 FishBtn.Active = true
 FishBtn.ZIndex = 20
-FishBtn.Parent = TopHeader
-ApplyGlassSurface(FishBtn, 99, 1.3, 0.36, false)
+FishBtn.Parent = HeaderBar
+ApplyGlass(FishBtn, 99, 1.3, 0.36)
 
-local FishRig = Instance.new("Frame")
-FishRig.Name = RandStr(8)
-FishRig.Size = UDim2.new(0, 22, 0, 14)
-FishRig.Position = UDim2.new(0.5, 0, 0.5, 0)
-FishRig.AnchorPoint = Vector2.new(0.5, 0.5)
-FishRig.BackgroundTransparency = 1
-FishRig.ZIndex = 21
-FishRig.Parent = FishBtn
+local FishIcon = Instance.new("Frame")
+FishIcon.Name = RandName(8)
+FishIcon.Size = UDim2.new(0, 22, 0, 14)
+FishIcon.Position = UDim2.new(0.5, 0, 0.5, 0)
+FishIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+FishIcon.BackgroundTransparency = 1
+FishIcon.ZIndex = 21
+FishIcon.Parent = FishBtn
 
-local FishRigScale = Instance.new("UIScale")
-FishRigScale.Scale = 1
-FishRigScale.Parent = FishRig
+local FishScale = Instance.new("UIScale")
+FishScale.Scale = 1
+FishScale.Parent = FishIcon
 
 local fBody = Instance.new("Frame")
-fBody.Name = RandStr(6)
+fBody.Name = RandName(6)
 fBody.Size = UDim2.new(0, 14, 0, 11)
 fBody.Position = UDim2.new(0, 1, 0.5, 0)
 fBody.AnchorPoint = Vector2.new(0, 0.5)
@@ -341,11 +496,11 @@ fBody.BackgroundColor3 = Color3.fromRGB(125, 225, 255)
 fBody.BackgroundTransparency = 0.12
 fBody.BorderSizePixel = 0
 fBody.ZIndex = 21
-fBody.Parent = FishRig
+fBody.Parent = FishIcon
 Instance.new("UICorner", fBody).CornerRadius = UDim.new(1, 0)
 
 local fTail = Instance.new("Frame")
-fTail.Name = RandStr(6)
+fTail.Name = RandName(6)
 fTail.Size = UDim2.new(0, 7, 0, 9)
 fTail.Position = UDim2.new(1, -4, 0.5, 0)
 fTail.AnchorPoint = Vector2.new(0, 0.5)
@@ -353,367 +508,336 @@ fTail.BackgroundColor3 = Color3.fromRGB(195, 150, 255)
 fTail.BackgroundTransparency = 0.18
 fTail.BorderSizePixel = 0
 fTail.ZIndex = 21
-fTail.Parent = FishRig
+fTail.Parent = FishIcon
 Instance.new("UICorner", fTail).CornerRadius = UDim.new(0, 5)
 
 local fEye = Instance.new("Frame")
-fEye.Name = RandStr(6)
+fEye.Name = RandName(6)
 fEye.Size = UDim2.new(0, 3, 0, 3)
 fEye.Position = UDim2.new(0, 4, 0.36, 0)
 fEye.BackgroundColor3 = Color3.fromRGB(12, 18, 28)
 fEye.BorderSizePixel = 0
 fEye.ZIndex = 22
-fEye.Parent = FishRig
+fEye.Parent = FishIcon
 Instance.new("UICorner", fEye).CornerRadius = UDim.new(1, 0)
 
-local function AnimateFishSpin(deltaDeg)
-    local nextRot = FishRig.Rotation + deltaDeg
-    TweenService:Create(FishRig, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-        Rotation = nextRot
+local function SpinFish(deg)
+    TweenService:Create(FishIcon, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Rotation = FishIcon.Rotation + deg
     }):Play()
-    TweenService:Create(FishRigScale, T_TENSION, {Scale = 1.25}):Play()
+    TweenService:Create(FishScale, T_TENSION, {Scale = 1.25}):Play()
     task.delay(0.13, function()
-        TweenService:Create(FishRigScale, T_SPRING, {Scale = 1}):Play()
+        if FishScale.Parent then
+            TweenService:Create(FishScale, T_SPRING, {Scale = 1}):Play()
+        end
     end)
 end
 
--- ==========================================
--- 3. THANH KÉO TAB TRONG SUỐT BO TRÒN (KÍNH LÕM & SỨC CĂNG)
--- ==========================================
-local TabBar = Instance.new("Frame")
-TabBar.Size = UDim2.new(1, -24, 0, 36)
-TabBar.Position = UDim2.new(0, 12, 0, 54)
-TabBar.Active = true
-TabBar.ClipsDescendants = false
-TabBar.ZIndex = 18
-TabBar.Parent = MenuBody
+-- Thanh kéo Tab kính lõm bo tròn
+local TabStrip = Instance.new("Frame")
+TabStrip.Size = UDim2.new(1, -24, 0, 36)
+TabStrip.Position = UDim2.new(0, 12, 0, 54)
+TabStrip.Active = true
+TabStrip.ClipsDescendants = false
+TabStrip.ZIndex = 18
+TabStrip.Parent = MainView
 
-local TabBarCorner, TabBarStroke = ApplyGlassSurface(TabBar, 99, 1.2, 0.56, false)
+local TabCorner = ApplyGlass(TabStrip, 99, 1.2, 0.56)
 
-local ActiveLens = Instance.new("Frame")
-ActiveLens.Name = RandStr(8)
-ActiveLens.Size = UDim2.new(0.25, -4, 1, -4)
-ActiveLens.Position = UDim2.new(0, 2, 0, 2)
-ActiveLens.BackgroundColor3 = Color3.fromRGB(145, 225, 255)
-ActiveLens.BackgroundTransparency = 0.72
-ActiveLens.BorderSizePixel = 0
-ActiveLens.ZIndex = 19
-ActiveLens.Parent = TabBar
+local ScrubPill = Instance.new("Frame")
+ScrubPill.Name = RandName(8)
+ScrubPill.Size = UDim2.new(0.25, -4, 1, -4)
+ScrubPill.Position = UDim2.new(0, 2, 0, 2)
+ScrubPill.BackgroundColor3 = Color3.fromRGB(145, 225, 255)
+ScrubPill.BackgroundTransparency = 0.72
+ScrubPill.BorderSizePixel = 0
+ScrubPill.ZIndex = 19
+ScrubPill.Parent = TabStrip
 
-local ActiveLensCorner = Instance.new("UICorner")
-ActiveLensCorner.CornerRadius = UDim.new(1, 0)
-ActiveLensCorner.Parent = ActiveLens
+local ScrubCorner = Instance.new("UICorner")
+ScrubCorner.CornerRadius = UDim.new(1, 0)
+ScrubCorner.Parent = ScrubPill
 
-local ActiveLensStroke = Instance.new("UIStroke")
-ActiveLensStroke.Color = Color3.fromRGB(235, 248, 255)
-ActiveLensStroke.Thickness = 1.3
-ActiveLensStroke.Transparency = 0.18
-ActiveLensStroke.Parent = ActiveLens
+local ScrubStroke = Instance.new("UIStroke")
+ScrubStroke.Color = Color3.fromRGB(235, 248, 255)
+ScrubStroke.Thickness = 1.3
+ScrubStroke.Transparency = 0.18
+ScrubStroke.Parent = ScrubPill
 
-local PageHost = Instance.new("Frame")
-PageHost.Name = RandStr(8)
-PageHost.Size = UDim2.new(1, -24, 1, -104)
-PageHost.Position = UDim2.new(0, 12, 0, 96)
-PageHost.BackgroundTransparency = 1
-PageHost.ClipsDescendants = true
-PageHost.ZIndex = 17
-PageHost.Parent = MenuBody
+local MainPagesHost = Instance.new("Frame")
+MainPagesHost.Name = RandName(8)
+MainPagesHost.Size = UDim2.new(1, -24, 1, -104)
+MainPagesHost.Position = UDim2.new(0, 12, 0, 96)
+MainPagesHost.BackgroundTransparency = 1
+MainPagesHost.ClipsDescendants = true
+MainPagesHost.ZIndex = 17
+MainPagesHost.Parent = MainView
 
-local TabTitles = {"Kỹ năng", "Di chuyển", "Server", "Hệ thống"}
-local TabItems = {}
-local TabFrames = {}
-local selectedTab = 1
+local MainTabs = {"Kỹ năng", "DOORS", "Server", "Hệ thống"}
+local MainTabItems = {}
+local MainPages = {}
+local curMainTab = 1
 
-local function SelectPage(idx)
-    idx = math.clamp(idx, 1, #TabTitles)
-    selectedTab = idx
-
-    TweenService:Create(ActiveLens, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-        Position = UDim2.new((idx - 1) / #TabTitles, 2, 0, 2)
+local function SelectMainTab(idx)
+    idx = math.clamp(idx, 1, #MainTabs)
+    curMainTab = idx
+    TweenService:Create(ScrubPill, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+        Position = UDim2.new((idx - 1) / #MainTabs, 2, 0, 2)
     }):Play()
-
-    for i, fr in ipairs(TabFrames) do
-        local show = (i == idx)
-        fr.Visible = show
-        if show then
-            fr.Position = UDim2.new(0, 0, 0, 8)
-            TweenService:Create(fr, TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+    for i, pg in ipairs(MainPages) do
+        local vis = (i == idx)
+        pg.Visible = vis
+        if vis then
+            pg.Position = UDim2.new(0, 0, 0, 8)
+            TweenService:Create(pg, TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
                 Position = UDim2.new(0, 0, 0, 0)
             }):Play()
         end
     end
 end
 
-local function ApplyTabScrubEffect(pointerX, dragging)
-    local left = TabBar.AbsolutePosition.X
-    local w = math.max(1, TabBar.AbsoluteSize.X)
-    local rawRatio = (pointerX - left) / w
-    local clamped = math.clamp(rawRatio, 0, 0.999)
+local function ApplyTabScrub(absX, active)
+    local left = TabStrip.AbsolutePosition.X
+    local w = math.max(1, TabStrip.AbsoluteSize.X)
+    local raw = (absX - left) / w
+    local clamped = math.clamp(raw, 0, 0.999)
+    local over = raw < 0 and math.clamp(math.abs(raw), 0, 0.5) or (raw > 1 and math.clamp(raw - 1, 0, 0.5) or 0)
+    local idx = math.floor(clamped * #MainTabs) + 1
+    SelectMainTab(idx)
 
-    local over = 0
-    if rawRatio < 0 then
-        over = math.clamp(math.abs(rawRatio), 0, 0.5)
-    elseif rawRatio > 1 then
-        over = math.clamp(rawRatio - 1, 0, 0.5)
-    end
-
-    local idx = math.floor(clamped * #TabTitles) + 1
-    SelectPage(idx)
-
-    if dragging then
-        TweenService:Create(TabBarCorner, T_TENSION, {
-            CornerRadius = UDim.new(0, 18 + over * 16)
-        }):Play()
-        TweenService:Create(ActiveLens, T_TENSION, {
-            Size = UDim2.new(1 / #TabTitles, 2 + over * 12, 1, 6 + over * 12),
-            Position = UDim2.new((idx - 1) / #TabTitles, -(1 + over * 6), 0, -(3 + over * 6)),
+    if active then
+        TweenService:Create(TabCorner, T_TENSION, {CornerRadius = UDim.new(0, 18 + over * 16)}):Play()
+        TweenService:Create(ScrubPill, T_TENSION, {
+            Size = UDim2.new(1 / #MainTabs, 2 + over * 12, 1, 6 + over * 12),
+            Position = UDim2.new((idx - 1) / #MainTabs, -(1 + over * 6), 0, -(3 + over * 6)),
             BackgroundTransparency = 0.54
         }):Play()
-        TweenService:Create(ActiveLensCorner, T_TENSION, {
-            CornerRadius = UDim.new(0, 18 + over * 12)
-        }):Play()
+        TweenService:Create(ScrubCorner, T_TENSION, {CornerRadius = UDim.new(0, 18 + over * 12)}):Play()
     else
-        TweenService:Create(TabBarCorner, T_SPRING, {CornerRadius = UDim.new(1, 0)}):Play()
-        TweenService:Create(ActiveLens, T_SPRING, {
-            Size = UDim2.new(1 / #TabTitles, -4, 1, -4),
-            Position = UDim2.new((selectedTab - 1) / #TabTitles, 2, 0, 2),
+        TweenService:Create(TabCorner, T_SPRING, {CornerRadius = UDim.new(1, 0)}):Play()
+        TweenService:Create(ScrubPill, T_SPRING, {
+            Size = UDim2.new(1 / #MainTabs, -4, 1, -4),
+            Position = UDim2.new((curMainTab - 1) / #MainTabs, 2, 0, 2),
             BackgroundTransparency = 0.72
         }):Play()
-        TweenService:Create(ActiveLensCorner, T_SPRING, {CornerRadius = UDim.new(1, 0)}):Play()
+        TweenService:Create(ScrubCorner, T_SPRING, {CornerRadius = UDim.new(1, 0)}):Play()
     end
 
-    local segW = w / #TabTitles
-    for i, item in ipairs(TabItems) do
+    local segW = w / #MainTabs
+    for i, item in ipairs(MainTabItems) do
         local center = left + (i - 0.5) * segW
-        local dist = math.abs((pointerX - center) / segW)
-        local prox = dragging and math.clamp(1 - dist * 0.72, 0, 1) or (i == selectedTab and 0.3 or 0)
-
-        TweenService:Create(item.scale, T_TENSION, {
-            Scale = 1 + prox * (0.22 + over * 0.22)
-        }):Play()
-        TweenService:Create(item.text, T_TENSION, {
+        local dist = math.abs((absX - center) / segW)
+        local prox = active and math.clamp(1 - dist * 0.72, 0, 1) or (i == curMainTab and 0.3 or 0)
+        TweenService:Create(item.scale, T_TENSION, {Scale = 1 + prox * (0.22 + over * 0.22)}):Play()
+        TweenService:Create(item.label, T_TENSION, {
             TextColor3 = prox > 0.25 and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(175, 192, 218)
         }):Play()
-        TweenService:Create(item.bg, T_TENSION, {
-            BackgroundTransparency = dragging and (0.86 - prox * 0.36) or (i == selectedTab and 0.68 or 0.92)
+        TweenService:Create(item.pill, T_TENSION, {
+            BackgroundTransparency = active and (0.86 - prox * 0.36) or (i == curMainTab and 0.68 or 0.92)
         }):Play()
     end
 end
 
-for i, title in ipairs(TabTitles) do
+for i, name in ipairs(MainTabs) do
     local pill = Instance.new("Frame")
-    pill.Name = RandStr(8)
-    pill.Size = UDim2.new(1 / #TabTitles, -4, 1, -6)
-    pill.Position = UDim2.new((i - 1) / #TabTitles, 2, 0, 3)
+    pill.Name = RandName(8)
+    pill.Size = UDim2.new(1 / #MainTabs, -4, 1, -6)
+    pill.Position = UDim2.new((i - 1) / #MainTabs, 2, 0, 3)
     pill.BackgroundColor3 = Color3.fromRGB(125, 205, 255)
     pill.BackgroundTransparency = 0.92
     pill.BorderSizePixel = 0
     pill.ZIndex = 20
-    pill.Parent = TabBar
+    pill.Parent = TabStrip
     Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
 
-    local txt = Instance.new("TextLabel")
-    txt.Name = RandStr(8)
-    txt.Size = UDim2.new(1, 0, 1, 0)
-    txt.BackgroundTransparency = 1
-    txt.Text = title
-    txt.Font = Enum.Font.GothamBold
-    txt.TextSize = 10.5
-    txt.TextColor3 = Color3.fromRGB(175, 192, 218)
-    txt.ZIndex = 21
-    txt.Parent = pill
+    local lbl = Instance.new("TextLabel")
+    lbl.Name = RandName(8)
+    lbl.Size = UDim2.new(1, 0, 1, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = name
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 10.5
+    lbl.TextColor3 = Color3.fromRGB(175, 192, 218)
+    lbl.ZIndex = 21
+    lbl.Parent = pill
 
     local sc = Instance.new("UIScale")
     sc.Scale = 1
     sc.Parent = pill
+    table.insert(MainTabItems, {pill = pill, label = lbl, scale = sc})
 
-    table.insert(TabItems, {bg = pill, text = txt, scale = sc})
-
-    local scroller = Instance.new("ScrollingFrame")
-    scroller.Name = RandStr(8)
-    scroller.Size = UDim2.new(1, 0, 1, 0)
-    scroller.BackgroundTransparency = 1
-    scroller.ScrollBarThickness = 2
-    scroller.ScrollBarImageColor3 = Color3.fromRGB(145, 220, 255)
-    scroller.CanvasSize = UDim2.new(0, 0, 0, 0)
-    scroller.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    scroller.Active = true
-    scroller.Visible = (i == 1)
-    scroller.ZIndex = 18
-    scroller.Parent = PageHost
+    local sf = Instance.new("ScrollingFrame")
+    sf.Name = RandName(8)
+    sf.Size = UDim2.new(1, 0, 1, 0)
+    sf.BackgroundTransparency = 1
+    sf.ScrollBarThickness = 2
+    sf.ScrollBarImageColor3 = Color3.fromRGB(145, 220, 255)
+    sf.CanvasSize = UDim2.new(0, 0, 0, 0)
+    sf.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    sf.Active = true
+    sf.Visible = (i == 1)
+    sf.ZIndex = 18
+    sf.Parent = MainPagesHost
 
     local layout = Instance.new("UIListLayout")
     layout.Padding = UDim.new(0, 8)
     layout.SortOrder = Enum.SortOrder.LayoutOrder
-    layout.Parent = scroller
-
-    table.insert(TabFrames, scroller)
+    layout.Parent = sf
+    table.insert(MainPages, sf)
 end
 
-local draggingTabBar = false
-local heldCardData = nil
-local heldStartPos = nil
+local scrubbingMainTab = false
+local heldCard = nil
+local heldOrigin = nil
 
-TabBar.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        draggingTabBar = true
-        SetInputSink(true)
-        ApplyTabScrubEffect(input.Position.X, true)
+TabStrip.InputBegan:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+        scrubbingMainTab = true
+        SetSink(true)
+        ApplyTabScrub(inp.Position.X, true)
     end
 end)
 
-UserInputService.InputChanged:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
-        if draggingTabBar then
-            ApplyTabScrubEffect(input.Position.X, true)
-        elseif heldCardData and heldStartPos then
-            local delta = input.Position - heldStartPos
-            local pull = math.clamp(math.abs(delta.X) / 85, 0, 0.55)
-            TweenService:Create(heldCardData.scale, T_TENSION, {
-                Scale = 1.045 + pull * 0.085
-            }):Play()
-            TweenService:Create(heldCardData.corner, T_TENSION, {
-                CornerRadius = UDim.new(0, 16 + pull * 14)
-            }):Play()
+UserInputService.InputChanged:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseMovement then
+        if scrubbingMainTab then
+            ApplyTabScrub(inp.Position.X, true)
+        elseif heldCard and heldOrigin then
+            local d = inp.Position - heldOrigin
+            local pull = math.clamp(math.abs(d.X) / 85, 0, 0.55)
+            TweenService:Create(heldCard.scale, T_TENSION, {Scale = 1.045 + pull * 0.085}):Play()
+            TweenService:Create(heldCard.corner, T_TENSION, {CornerRadius = UDim.new(0, 16 + pull * 14)}):Play()
         end
     end
 end)
 
-UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        if draggingTabBar then
-            draggingTabBar = false
-            ApplyTabScrubEffect(input.Position.X, false)
-            SetInputSink(false)
+UserInputService.InputEnded:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+        if scrubbingMainTab then
+            scrubbingMainTab = false
+            ApplyTabScrub(inp.Position.X, false)
+            SetSink(false)
         end
-        if heldCardData then
-            local ref = heldCardData
-            heldCardData = nil
-            heldStartPos = nil
-            SetInputSink(false)
+        if heldCard then
+            local ref = heldCard
+            heldCard = nil
+            heldOrigin = nil
+            SetSink(false)
             TweenService:Create(ref.scale, T_SPRING, {Scale = 1}):Play()
             TweenService:Create(ref.corner, T_SPRING, {CornerRadius = UDim.new(0, 16)}):Play()
         end
     end
 end)
 
--- ==========================================
--- 4. THẺ CHỨC NĂNG KÍNH LÕM & CÔNG TẮT BO TRÒN
--- ==========================================
-local function CreateGlassCard(tabIdx, title, desc, isActionButton, initialState, onTrigger)
-    local parentFrame = TabFrames[tabIdx]
-
+local function AddGlassRow(parent, title, desc, isAction, defaultOn, badgeText, onCall)
     local card = Instance.new("TextButton")
     card.Size = UDim2.new(1, -6, 0, 46)
     card.Text = ""
     card.AutoButtonColor = false
     card.Active = true
     card.ZIndex = 19
-    card.Parent = parentFrame
+    card.Parent = parent
 
-    local cCorner, cStroke = ApplyGlassSurface(card, 16, 1.15, 0.52, false)
+    local cCorner, cStroke = ApplyGlass(card, 16, 1.15, 0.52)
     local cScale = Instance.new("UIScale")
     cScale.Scale = 1
     cScale.Parent = card
 
-    local lblT = Instance.new("TextLabel")
-    lblT.Name = RandStr(8)
-    lblT.Size = UDim2.new(1, -78, 0, 20)
-    lblT.Position = UDim2.new(0, 12, 0, 5)
-    lblT.BackgroundTransparency = 1
-    lblT.Text = title
-    lblT.Font = Enum.Font.GothamBold
-    lblT.TextSize = 12
-    lblT.TextColor3 = Color3.fromRGB(246, 250, 255)
-    lblT.TextXAlignment = Enum.TextXAlignment.Left
-    lblT.ZIndex = 20
-    lblT.Parent = card
+    local tLbl = Instance.new("TextLabel")
+    tLbl.Name = RandName(8)
+    tLbl.Size = UDim2.new(1, -84, 0, 20)
+    tLbl.Position = UDim2.new(0, 12, 0, 5)
+    tLbl.BackgroundTransparency = 1
+    tLbl.Text = title
+    tLbl.Font = Enum.Font.GothamBold
+    tLbl.TextSize = 11.5
+    tLbl.TextColor3 = Color3.fromRGB(246, 250, 255)
+    tLbl.TextXAlignment = Enum.TextXAlignment.Left
+    tLbl.ZIndex = 20
+    tLbl.Parent = card
 
-    local lblD = Instance.new("TextLabel")
-    lblD.Name = RandStr(8)
-    lblD.Size = UDim2.new(1, -78, 0, 16)
-    lblD.Position = UDim2.new(0, 12, 0, 24)
-    lblD.BackgroundTransparency = 1
-    lblD.Text = desc
-    lblD.Font = Enum.Font.Gotham
-    lblD.TextSize = 10
-    lblD.TextColor3 = Color3.fromRGB(172, 190, 216)
-    lblD.TextXAlignment = Enum.TextXAlignment.Left
-    lblD.ZIndex = 20
-    lblD.Parent = card
+    local dLbl = Instance.new("TextLabel")
+    dLbl.Name = RandName(8)
+    dLbl.Size = UDim2.new(1, -84, 0, 16)
+    dLbl.Position = UDim2.new(0, 12, 0, 24)
+    dLbl.BackgroundTransparency = 1
+    dLbl.Text = desc
+    dLbl.Font = Enum.Font.Gotham
+    dLbl.TextSize = 9.5
+    dLbl.TextColor3 = Color3.fromRGB(172, 190, 216)
+    dLbl.TextXAlignment = Enum.TextXAlignment.Left
+    dLbl.ZIndex = 20
+    dLbl.Parent = card
 
-    local activeState = initialState or false
-    local track, thumb, actionBadge
+    local state = defaultOn or false
+    local track, thumb, pillBtn
 
-    if not isActionButton then
+    if not isAction then
         track = Instance.new("Frame")
-        track.Name = RandStr(8)
+        track.Name = RandName(8)
         track.Size = UDim2.new(0, 44, 0, 24)
         track.Position = UDim2.new(1, -12, 0.5, 0)
         track.AnchorPoint = Vector2.new(1, 0.5)
-        track.BackgroundColor3 = activeState and Color3.fromRGB(70, 215, 160) or Color3.fromRGB(32, 42, 62)
-        track.BackgroundTransparency = activeState and 0.28 or 0.52
+        track.BackgroundColor3 = state and Color3.fromRGB(70, 215, 160) or Color3.fromRGB(32, 42, 62)
+        track.BackgroundTransparency = state and 0.28 or 0.52
         track.ZIndex = 20
         track.Parent = card
         Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
-
-        local tStroke = Instance.new("UIStroke")
-        tStroke.Color = Color3.fromRGB(220, 242, 255)
-        tStroke.Thickness = 1.15
-        tStroke.Transparency = 0.3
-        tStroke.Parent = track
+        local tStr = Instance.new("UIStroke")
+        tStr.Color = Color3.fromRGB(220, 242, 255)
+        tStr.Thickness = 1.15
+        tStr.Transparency = 0.3
+        tStr.Parent = track
 
         thumb = Instance.new("Frame")
-        thumb.Name = RandStr(8)
+        thumb.Name = RandName(8)
         thumb.Size = UDim2.new(0, 18, 0, 18)
-        thumb.Position = activeState and UDim2.new(1, -21, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
+        thumb.Position = state and UDim2.new(1, -21, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
         thumb.AnchorPoint = Vector2.new(0, 0.5)
         thumb.BackgroundColor3 = Color3.fromRGB(245, 252, 255)
         thumb.BackgroundTransparency = 0.14
         thumb.ZIndex = 21
         thumb.Parent = track
         Instance.new("UICorner", thumb).CornerRadius = UDim.new(1, 0)
-
-        local thStroke = Instance.new("UIStroke")
-        thStroke.Color = Color3.fromRGB(130, 220, 255)
-        thStroke.Thickness = 1.2
-        thStroke.Transparency = 0.2
-        thStroke.Parent = thumb
+        local thStr = Instance.new("UIStroke")
+        thStr.Color = Color3.fromRGB(130, 220, 255)
+        thStr.Thickness = 1.2
+        thStr.Transparency = 0.2
+        thStr.Parent = thumb
     else
-        actionBadge = Instance.new("Frame")
-        actionBadge.Name = RandStr(8)
-        actionBadge.Size = UDim2.new(0, 56, 0, 24)
-        actionBadge.Position = UDim2.new(1, -12, 0.5, 0)
-        actionBadge.AnchorPoint = Vector2.new(1, 0.5)
-        actionBadge.BackgroundColor3 = Color3.fromRGB(115, 195, 255)
-        actionBadge.BackgroundTransparency = 0.55
-        actionBadge.ZIndex = 20
-        actionBadge.Parent = card
-        Instance.new("UICorner", actionBadge).CornerRadius = UDim.new(1, 0)
+        pillBtn = Instance.new("Frame")
+        pillBtn.Name = RandName(8)
+        pillBtn.Size = UDim2.new(0, 64, 0, 24)
+        pillBtn.Position = UDim2.new(1, -12, 0.5, 0)
+        pillBtn.AnchorPoint = Vector2.new(1, 0.5)
+        pillBtn.BackgroundColor3 = Color3.fromRGB(115, 195, 255)
+        pillBtn.BackgroundTransparency = 0.55
+        pillBtn.ZIndex = 20
+        pillBtn.Parent = card
+        Instance.new("UICorner", pillBtn).CornerRadius = UDim.new(1, 0)
+        local bStr = Instance.new("UIStroke")
+        bStr.Color = Color3.fromRGB(225, 246, 255)
+        bStr.Thickness = 1.1
+        bStr.Transparency = 0.25
+        bStr.Parent = pillBtn
 
-        local bStroke = Instance.new("UIStroke")
-        bStroke.Color = Color3.fromRGB(225, 246, 255)
-        bStroke.Thickness = 1.1
-        bStroke.Transparency = 0.25
-        bStroke.Parent = actionBadge
-
-        local bTxt = Instance.new("TextLabel")
-        bTxt.Name = RandStr(8)
-        bTxt.Size = UDim2.new(1, 0, 1, 0)
-        bTxt.BackgroundTransparency = 1
-        bTxt.Text = "KÍCH"
-        bTxt.Font = Enum.Font.GothamBold
-        bTxt.TextSize = 10
-        bTxt.TextColor3 = Color3.fromRGB(255, 255, 255)
-        bTxt.ZIndex = 21
-        bTxt.Parent = actionBadge
+        local bLbl = Instance.new("TextLabel")
+        bLbl.Name = RandName(8)
+        bLbl.Size = UDim2.new(1, 0, 1, 0)
+        bLbl.BackgroundTransparency = 1
+        bLbl.Text = badgeText or "KÍCH"
+        bLbl.Font = Enum.Font.GothamBold
+        bLbl.TextSize = 8.5
+        bLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+        bLbl.ZIndex = 21
+        bLbl.Parent = pillBtn
     end
 
-    card.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            heldCardData = {scale = cScale, corner = cCorner}
-            heldStartPos = input.Position
-            SetInputSink(true)
+    card.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+            heldCard = {scale = cScale, corner = cCorner}
+            heldOrigin = inp.Position
+            SetSink(true)
             TweenService:Create(cScale, T_TENSION, {Scale = 1.045}):Play()
             TweenService:Create(cCorner, T_TENSION, {CornerRadius = UDim.new(0, 22)}):Play()
             TweenService:Create(cStroke, T_TENSION, {Transparency = 0.05, Thickness = 1.5}):Play()
@@ -721,139 +845,471 @@ local function CreateGlassCard(tabIdx, title, desc, isActionButton, initialState
     end)
 
     card.MouseButton1Click:Connect(function()
-        if isActionButton then
-            if actionBadge then
-                TweenService:Create(actionBadge, T_TENSION, {BackgroundTransparency = 0.2}):Play()
+        if isAction then
+            if pillBtn then
+                TweenService:Create(pillBtn, T_TENSION, {BackgroundTransparency = 0.2}):Play()
                 task.delay(0.15, function()
-                    if actionBadge.Parent then
-                        TweenService:Create(actionBadge, T_SPRING, {BackgroundTransparency = 0.55}):Play()
+                    if pillBtn.Parent then
+                        TweenService:Create(pillBtn, T_SPRING, {BackgroundTransparency = 0.55}):Play()
                     end
                 end)
             end
-            task.spawn(onTrigger)
+            task.spawn(onCall)
         else
-            activeState = not activeState
+            state = not state
             if track and thumb then
                 TweenService:Create(track, T_SWITCH, {
-                    BackgroundColor3 = activeState and Color3.fromRGB(70, 215, 160) or Color3.fromRGB(32, 42, 62),
-                    BackgroundTransparency = activeState and 0.28 or 0.52
+                    BackgroundColor3 = state and Color3.fromRGB(70, 215, 160) or Color3.fromRGB(32, 42, 62),
+                    BackgroundTransparency = state and 0.28 or 0.52
                 }):Play()
                 TweenService:Create(thumb, TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-                    Position = activeState and UDim2.new(1, -21, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
+                    Position = state and UDim2.new(1, -21, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
                 }):Play()
             end
-            TweenService:Create(cStroke, T_SWITCH, {
-                Transparency = activeState and 0.08 or 0.2
-            }):Play()
-            task.spawn(onTrigger, activeState)
+            TweenService:Create(cStroke, T_SWITCH, {Transparency = state and 0.08 or 0.2}):Play()
+            task.spawn(onCall, state)
         end
     end)
 end
 
 -- ==========================================
--- 5. KỸ NĂNG XUẤT HỒN BAY TỚI ĐÍCH RỒI NHẬP HỒN
+-- 4. HỘP XÁC NHẬN MỞ MENU DOORS & CHUYỂN ĐỔI MƯỢT (KHÔNG BẬT NHIỀU MENU)
 -- ==========================================
-local savedSpiritCFrame = nil
-local isAstralTraveling = false
+local ConfirmBox = Instance.new("Frame")
+ConfirmBox.Name = RandName(8)
+ConfirmBox.Size = UDim2.new(1, -28, 0, 126)
+ConfirmBox.Position = UDim2.new(0.5, 0, 0.5, 0)
+ConfirmBox.AnchorPoint = Vector2.new(0.5, 0.5)
+ConfirmBox.Visible = false
+ConfirmBox.ZIndex = 24
+ConfirmBox.Parent = MainShell
+ApplyGlass(ConfirmBox, 20, 1.4, 0.22)
 
-local function GetBestSpiritDestination()
-    local char = LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if not root then return nil end
+local ConfirmScale = Instance.new("UIScale")
+ConfirmScale.Scale = 0.9
+ConfirmScale.Parent = ConfirmBox
 
-    -- Nếu có điểm đánh dấu đã lưu thì ưu tiên bay tới đó, không thì bay về phía trước 55 studs
-    if savedSpiritCFrame then
-        return savedSpiritCFrame
-    end
-    return root.CFrame * CFrame.new(0, 14, -55)
-end
+local ConfirmLbl = Instance.new("TextLabel")
+ConfirmLbl.Name = RandName(8)
+ConfirmLbl.Size = UDim2.new(1, -24, 0, 52)
+ConfirmLbl.Position = UDim2.new(0, 12, 0, 12)
+ConfirmLbl.BackgroundTransparency = 1
+ConfirmLbl.Text = "Xác nhận mở DOORS Menu?\nGiao diện sẽ chuyển sang chế độ DOORS."
+ConfirmLbl.Font = Enum.Font.GothamBold
+ConfirmLbl.TextSize = 12
+ConfirmLbl.TextColor3 = Color3.fromRGB(248, 252, 255)
+ConfirmLbl.ZIndex = 25
+ConfirmLbl.Parent = ConfirmBox
 
-local function PerformSpiritAstralTravel()
-    if isAstralTraveling then return end
-    local char = LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    local cam = workspace.CurrentCamera
-    if not root or not hum or not cam then return end
-
-    isAstralTraveling = true
-    local startCF = root.CFrame
-    local targetCF = GetBestSpiritDestination()
-
-    -- Tạo khối linh hồn phát sáng bay trước (không làm giật vị trí tức thì của nhân vật)
-    local spiritOrb = Instance.new("Part")
-    spiritOrb.Name = RandStr(10)
-    spiritOrb.Shape = Enum.PartType.Ball
-    spiritOrb.Size = Vector3.new(2.2, 2.2, 2.2)
-    spiritOrb.Material = Enum.Material.Neon
-    spiritOrb.Color = Color3.fromRGB(125, 225, 255)
-    spiritOrb.Transparency = 0.25
-    spiritOrb.CanCollide = false
-    spiritOrb.Anchored = true
-    spiritOrb.CFrame = startCF
-    spiritOrb.Parent = workspace
-
-    local origCamType = cam.CameraType
-    cam.CameraType = Enum.CameraType.Scriptable
-
-    -- Bước 1: Xuất hồn — linh hồn & camera bay lướt tới điểm đích
-    local travelSteps = 26
-    for step = 1, travelSteps do
-        if not spiritOrb.Parent then break end
-        local alpha = step / travelSteps
-        local smoothAlpha = 1 - math.pow(1 - alpha, 3)
-        local arcLift = math.sin(alpha * math.pi) * 6
-        local currentPos = startCF.Position:Lerp(targetCF.Position, smoothAlpha) + Vector3.new(0, arcLift, 0)
-        local lookAtPos = targetCF.Position
-
-        spiritOrb.CFrame = CFrame.lookAt(currentPos, lookAtPos)
-        cam.CFrame = CFrame.lookAt(currentPos + Vector3.new(0, 2.5, 7), lookAtPos)
-        RunService.RenderStepped:Wait()
-    end
-
-    -- Bước 2: Nhập hồn — chuyển xác/nhân vật về điểm linh hồn đã đáp tới và thu hồi hồn
-    if root.Parent then
-        root.AssemblyLinearVelocity = Vector3.zero
-        root.CFrame = targetCF + Vector3.new(0, 2.5, 0)
-    end
-
-    task.wait(0.08)
-    cam.CameraType = origCamType
-    pcall(function() spiritOrb:Destroy() end)
-    isAstralTraveling = false
+local function MakeConfirmBtn(caption, xPos, fillCol, onClick)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0.44, 0, 0, 34)
+    b.Position = UDim2.new(xPos, 0, 1, -16)
+    b.AnchorPoint = Vector2.new(xPos > 0.5 and 1 or 0, 1)
+    b.Text = caption
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 11.5
+    b.TextColor3 = Color3.fromRGB(255, 255, 255)
+    b.AutoButtonColor = false
+    b.ZIndex = 25
+    b.Parent = ConfirmBox
+    ApplyGlass(b, 99, 1.2, 0.35)
+    b.BackgroundColor3 = fillCol
+    b.MouseButton1Click:Connect(onClick)
+    return b
 end
 
 -- ==========================================
--- 6. TỰ ĐỘNG MỞ LẠI MENU KHI VÀO SERVER & ĐỔI SERVER
+-- 5. GIAO DIỆN DOORS CHUYỂN ĐỔI NGAY TRONG CÙNG MỘT KHUNG
 -- ==========================================
-local autoReopenMenu = true
-local rawSourceCode = nil
+local DoorsView = Instance.new("Frame")
+DoorsView.Name = RandName(8)
+DoorsView.Size = UDim2.new(1, 0, 1, 0)
+DoorsView.BackgroundTransparency = 1
+DoorsView.Visible = false
+DoorsView.ZIndex = 16
+DoorsView.Parent = MainShell
 
-pcall(function()
-    if getgenv and getgenv()._LG_RAW_SCRIPT_ then
-        rawSourceCode = getgenv()._LG_RAW_SCRIPT_
+local DoorsHeader = Instance.new("Frame")
+DoorsHeader.Name = RandName(8)
+DoorsHeader.Size = UDim2.new(1, -24, 0, 38)
+DoorsHeader.Position = UDim2.new(0, 12, 0, 10)
+DoorsHeader.BackgroundTransparency = 1
+DoorsHeader.ZIndex = 18
+DoorsHeader.Parent = DoorsView
+
+-- Nút bấm quay về Menu chính mượt mà
+local BackToMainBtn = Instance.new("TextButton")
+BackToMainBtn.Size = UDim2.new(0, 118, 1, 0)
+BackToMainBtn.Position = UDim2.new(0, 0, 0, 0)
+BackToMainBtn.Text = "← Về Menu"
+BackToMainBtn.Font = Enum.Font.GothamBold
+BackToMainBtn.TextSize = 11.5
+BackToMainBtn.TextColor3 = Color3.fromRGB(245, 250, 255)
+BackToMainBtn.AutoButtonColor = false
+BackToMainBtn.ZIndex = 19
+BackToMainBtn.Parent = DoorsHeader
+ApplyGlass(BackToMainBtn, 99, 1.2, 0.42)
+
+local DoorsTag = Instance.new("TextLabel")
+DoorsTag.Name = RandName(8)
+DoorsTag.Size = UDim2.new(0, 150, 1, 0)
+DoorsTag.Position = UDim2.new(0.5, 0, 0, 0)
+DoorsTag.AnchorPoint = Vector2.new(0.5, 0)
+DoorsTag.BackgroundTransparency = 1
+DoorsTag.Text = "DOORS ENGINE"
+DoorsTag.Font = Enum.Font.GothamBlack
+DoorsTag.TextSize = 11.5
+DoorsTag.TextColor3 = Color3.fromRGB(130, 225, 255)
+DoorsTag.ZIndex = 19
+DoorsTag.Parent = DoorsHeader
+
+local DoorsFishBtn = Instance.new("TextButton")
+DoorsFishBtn.Size = UDim2.new(0, 38, 0, 38)
+DoorsFishBtn.Position = UDim2.new(1, 0, 0, 0)
+DoorsFishBtn.AnchorPoint = Vector2.new(1, 0)
+DoorsFishBtn.Text = "🐟"
+DoorsFishBtn.Font = Enum.Font.GothamBold
+DoorsFishBtn.TextSize = 16
+DoorsFishBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+DoorsFishBtn.AutoButtonColor = false
+DoorsFishBtn.ZIndex = 20
+DoorsFishBtn.Parent = DoorsHeader
+ApplyGlass(DoorsFishBtn, 99, 1.3, 0.36)
+
+-- Cột trái: Các nút phím ảo + hiển thị phím đang bấm
+local DoorsKeysPanel = Instance.new("ScrollingFrame")
+DoorsKeysPanel.Name = RandName(8)
+DoorsKeysPanel.Size = UDim2.new(0.54, -16, 1, -62)
+DoorsKeysPanel.Position = UDim2.new(0, 12, 0, 54)
+DoorsKeysPanel.BackgroundTransparency = 1
+DoorsKeysPanel.ScrollBarThickness = 2
+DoorsKeysPanel.CanvasSize = UDim2.new(0, 0, 0, 0)
+DoorsKeysPanel.AutomaticCanvasSize = Enum.AutomaticSize.Y
+DoorsKeysPanel.ZIndex = 18
+DoorsKeysPanel.Parent = DoorsView
+
+local KeysGrid = Instance.new("UIGridLayout")
+KeysGrid.CellSize = UDim2.new(0, 74, 0, 34)
+KeysGrid.CellPadding = UDim2.new(0, 6, 0, 6)
+KeysGrid.SortOrder = Enum.SortOrder.LayoutOrder
+KeysGrid.Parent = DoorsKeysPanel
+
+local quickKeyList = {
+    {label = "W", key = Enum.KeyCode.W},
+    {label = "A", key = Enum.KeyCode.A},
+    {label = "S", key = Enum.KeyCode.S},
+    {label = "D", key = Enum.KeyCode.D},
+    {label = "E", key = Enum.KeyCode.E},
+    {label = "Shift", key = Enum.KeyCode.LeftShift},
+    {label = "Space", key = Enum.KeyCode.Space},
+    {label = "R", key = Enum.KeyCode.R},
+    {label = "[L-Mouse]", mouse = "L"},
+    {label = "[R-Mouse]", mouse = "R"}
+}
+
+for _, kInfo in ipairs(quickKeyList) do
+    local kBtn = Instance.new("TextButton")
+    kBtn.Text = kInfo.label
+    kBtn.Font = Enum.Font.GothamBold
+    kBtn.TextSize = 11
+    kBtn.TextColor3 = Color3.fromRGB(245, 250, 255)
+    kBtn.AutoButtonColor = false
+    kBtn.ZIndex = 19
+    kBtn.Parent = DoorsKeysPanel
+    ApplyGlass(kBtn, 12, 1.15, 0.48)
+
+    kBtn.MouseButton1Down:Connect(function()
+        kBtn.BackgroundColor3 = Color3.fromRGB(65, 165, 255)
+        ShowKeyBadge(kInfo.label)
+        if kInfo.key then
+            pcall(function() VirtualInputManager:SendKeyEvent(true, kInfo.key, false, game) end)
+        elseif kInfo.mouse then
+            pcall(function() VirtualInputManager:SendMouseButtonEvent(0, 0, kInfo.mouse == "L" and 0 or 1, true, game, 0) end)
+        end
+    end)
+
+    kBtn.MouseButton1Up:Connect(function()
+        kBtn.BackgroundColor3 = Color3.fromRGB(16, 21, 32)
+        HideKeyBadge(kInfo.label)
+        if kInfo.key then
+            pcall(function() VirtualInputManager:SendKeyEvent(false, kInfo.key, false, game) end)
+        elseif kInfo.mouse then
+            pcall(function() VirtualInputManager:SendMouseButtonEvent(0, 0, kInfo.mouse == "L" and 0 or 1, false, game, 0) end)
+        end
+    end)
+end
+
+-- Cột phải: Tâm ngắm chuẩn DOORS + Key Visualizer + Lock Engine
+local DoorsEnginePanel = Instance.new("ScrollingFrame")
+DoorsEnginePanel.Name = RandName(8)
+DoorsEnginePanel.Size = UDim2.new(0.46, -14, 1, -62)
+DoorsEnginePanel.Position = UDim2.new(0.54, 4, 0, 54)
+DoorsEnginePanel.BackgroundTransparency = 1
+DoorsEnginePanel.ScrollBarThickness = 2
+DoorsEnginePanel.CanvasSize = UDim2.new(0, 0, 0, 0)
+DoorsEnginePanel.AutomaticCanvasSize = Enum.AutomaticSize.Y
+DoorsEnginePanel.ZIndex = 18
+DoorsEnginePanel.Parent = DoorsView
+
+local EngLayout = Instance.new("UIListLayout")
+EngLayout.Padding = UDim.new(0, 7)
+EngLayout.SortOrder = Enum.SortOrder.LayoutOrder
+EngLayout.Parent = DoorsEnginePanel
+
+local activeLockMode = 0 -- 0: Tắt | 1: LockCenter | 2: CFrame Delta | 3: Touch Swipe
+local lastPointer = UserInputService:GetMouseLocation()
+local camSens = 0.35
+
+AddGlassRow(DoorsEnginePanel, "Tâm ngắm gốc DOORS", "Dấu chấm giữa màn hình 50% - 50%", false, false, nil, function(on)
+    CenterDot.Visible = on
+end)
+
+AddGlassRow(DoorsEnginePanel, "Hiển thị phím bấm", "Hiện phím đang giữ ở góc dưới trái", false, false, nil, function(on)
+    VisBar.Visible = on
+    if not on then
+        for k in pairs(activeKeyBadges) do HideKeyBadge(k) end
     end
 end)
 
-local function QueueAutoReopen()
-    if not autoReopenMenu then return end
-    local qFunc = (queue_on_teleport or (syn and syn.queue_on_teleport))
-    if qFunc and rawSourceCode then
-        pcall(function()
-            qFunc(rawSourceCode)
+local function SetLockEngine(modeId, labelText)
+    if activeLockMode == modeId then
+        activeLockMode = 0
+        UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+        PushIslandAlert("alert", "Lock Engine: TẮT", 1.5, nil, Color3.fromRGB(185, 195, 215))
+    else
+        activeLockMode = modeId
+        lastPointer = UserInputService:GetMouseLocation()
+        PushIslandAlert("alert", "Lock: " .. labelText, 1.6, nil, Color3.fromRGB(95, 225, 165))
+    end
+end
+
+AddGlassRow(DoorsEnginePanel, "Lock 1: LockCenter", "Khóa tâm chuột về giữa màn hình", true, false, "M1", function()
+    SetLockEngine(1, "LockCenter")
+end)
+
+AddGlassRow(DoorsEnginePanel, "Lock 2: CFrame Delta", "Xoay góc nhìn mượt theo độ dịch chuyển", true, false, "M2", function()
+    SetLockEngine(2, "CFrame Delta")
+end)
+
+AddGlassRow(DoorsEnginePanel, "Lock 3: Touch Swipe", "Giả lập vuốt cảm ứng bên phải màn hình", true, false, "M3", function()
+    SetLockEngine(3, "Touch Swipe")
+end)
+
+UserInputService.InputBegan:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton2 then
+        lastPointer = UserInputService:GetMouseLocation()
+        ShowKeyBadge("[R-Mouse]")
+    elseif inp.UserInputType == Enum.UserInputType.MouseButton1 then
+        ShowKeyBadge("[L-Mouse]")
+    elseif inp.UserInputType == Enum.UserInputType.Keyboard then
+        ShowKeyBadge(inp.KeyCode.Name)
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton2 then
+        HideKeyBadge("[R-Mouse]")
+    elseif inp.UserInputType == Enum.UserInputType.MouseButton1 then
+        HideKeyBadge("[L-Mouse]")
+    elseif inp.UserInputType == Enum.UserInputType.Keyboard then
+        HideKeyBadge(inp.KeyCode.Name)
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    if activeLockMode == 0 then return end
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+
+    if activeLockMode == 1 then
+        UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+    elseif activeLockMode == 2 then
+        UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
+        local curPos = UserInputService:GetMouseLocation()
+        local delta = curPos - lastPointer
+        lastPointer = curPos
+        if delta.Magnitude > 0 then
+            local xAng = math.rad(-delta.X * camSens)
+            local yAng = math.rad(-delta.Y * camSens)
+            local cf = cam.CFrame
+            cam.CFrame = CFrame.new(cf.Position)
+                * CFrame.Angles(0, xAng, 0)
+                * cf:ToWorldSpace(CFrame.Angles(yAng, 0, 0)).Rotation
+        end
+    elseif activeLockMode == 3 then
+        UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
+        local curPos = UserInputService:GetMouseLocation()
+        local delta = curPos - lastPointer
+        lastPointer = curPos
+        if delta.Magnitude > 0 then
+            pcall(function()
+                VirtualInputManager:SendPanGestureEvent(
+                    Vector2.new(cam.ViewportSize.X * 0.75, cam.ViewportSize.Y * 0.5),
+                    delta * camSens,
+                    0,
+                    Enum.UserInputState.Change,
+                    game
+                )
+            end)
+        end
+    end
+end)
+
+-- Hàm chuyển đổi mượt giữa MAIN <-> DOORS trên cùng 1 khung
+local function MorphBetweenViews(targetMode)
+    if animBusy or activeMode == targetMode then return end
+    animBusy = true
+    activeMode = targetMode
+
+    if targetMode == "DOORS" then
+        MainView.Visible = false
+        DoorsView.Visible = false
+        local tw = TweenService:Create(MainShell, T_EXPAND, {
+            Size = UDim2.new(0, DOORS_W, 0, DOORS_H),
+            Position = UDim2.new(0.5, 0, 0, TOP_Y)
+        })
+        tw:Play()
+        task.delay(0.16, function()
+            if activeMode == "DOORS" and MainShell.Parent then
+                DoorsView.Visible = true
+            end
+        end)
+        tw.Completed:Connect(function()
+            if activeMode == "DOORS" then
+                DoorsView.Visible = true
+            end
+            animBusy = false
+        end)
+    else
+        DoorsView.Visible = false
+        MainView.Visible = false
+        activeLockMode = 0
+        UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+        local tw = TweenService:Create(MainShell, T_EXPAND, {
+            Size = UDim2.new(0, MAIN_W, 0, MAIN_H),
+            Position = UDim2.new(0.5, 0, 0, TOP_Y)
+        })
+        tw:Play()
+        task.delay(0.16, function()
+            if activeMode == "MAIN" and MainShell.Parent then
+                MainView.Visible = true
+            end
+        end)
+        tw.Completed:Connect(function()
+            if activeMode == "MAIN" then
+                MainView.Visible = true
+            end
+            animBusy = false
         end)
     end
 end
 
-local function RejoinCurrentServer()
-    QueueAutoReopen()
-    pcall(function()
-        TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+local function OpenConfirmDoors()
+    if ConfirmBox.Visible then return end
+    ConfirmBox.Visible = true
+    ConfirmScale.Scale = 0.85
+    TweenService:Create(ConfirmScale, T_SPRING, {Scale = 1}):Play()
+end
+
+local function CloseConfirmDoors()
+    local tw = TweenService:Create(ConfirmScale, T_TENSION, {Scale = 0.88})
+    tw:Play()
+    tw.Completed:Connect(function()
+        ConfirmBox.Visible = false
     end)
 end
 
-local function FetchPublicServers()
-    local servers = {}
+MakeConfirmBtn("Xác nhận", 0.05, Color3.fromRGB(55, 175, 125), function()
+    CloseConfirmDoors()
+    task.delay(0.1, function()
+        MorphBetweenViews("DOORS")
+    end)
+end)
+
+MakeConfirmBtn("Hủy", 0.95, Color3.fromRGB(165, 55, 65), function()
+    CloseConfirmDoors()
+end)
+
+BackToMainBtn.MouseButton1Click:Connect(function()
+    MorphBetweenViews("MAIN")
+end)
+
+-- ==========================================
+-- 6. KỸ NĂNG XUẤT HỒN BAY -> NHẬP HỒN & SERVER HOP
+-- ==========================================
+local savedSpiritCF = nil
+local astralRunning = false
+local spiritCdEnd = 0
+
+local function DoSpiritTravel()
+    local now = os.clock()
+    if now < spiritCdEnd then
+        PushIslandAlert("alert", string.format("Hồi chiêu: %ds", math.ceil(spiritCdEnd - now)), 1.6, nil, Color3.fromRGB(255, 195, 80))
+        return
+    end
+    if astralRunning then return end
+
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local cam = workspace.CurrentCamera
+    if not root or not cam then return end
+
+    astralRunning = true
+    spiritCdEnd = now + 4
+    PushIslandAlert("alert", "Đang xuất hồn bay...", 1.5, nil, Color3.fromRGB(125, 225, 255))
+
+    local startCF = root.CFrame
+    local destCF = savedSpiritCF or (root.CFrame * CFrame.new(0, 12, -55))
+
+    local orb = Instance.new("Part")
+    orb.Name = RandName(10)
+    orb.Shape = Enum.PartType.Ball
+    orb.Size = Vector3.new(2.2, 2.2, 2.2)
+    orb.Material = Enum.Material.Neon
+    orb.Color = Color3.fromRGB(125, 225, 255)
+    orb.Transparency = 0.25
+    orb.CanCollide = false
+    orb.Anchored = true
+    orb.CFrame = startCF
+    orb.Parent = workspace
+
+    local origType = cam.CameraType
+    cam.CameraType = Enum.CameraType.Scriptable
+
+    for i = 1, 26 do
+        if not orb.Parent then break end
+        local t = i / 26
+        local ease = 1 - math.pow(1 - t, 3)
+        local arc = math.sin(t * math.pi) * 6
+        local pos = startCF.Position:Lerp(destCF.Position, ease) + Vector3.new(0, arc, 0)
+        orb.CFrame = CFrame.lookAt(pos, destCF.Position)
+        cam.CFrame = CFrame.lookAt(pos + Vector3.new(0, 2.5, 7), destCF.Position)
+        RunService.RenderStepped:Wait()
+    end
+
+    if root.Parent then
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.CFrame = destCF + Vector3.new(0, 2.5, 0)
+    end
+    task.wait(0.06)
+    cam.CameraType = origType
+    pcall(function() orb:Destroy() end)
+    astralRunning = false
+    PushIslandAlert("alert", "Đã nhập hồn!", 1.5, nil, Color3.fromRGB(85, 235, 155))
+end
+
+local autoReopen = true
+local function QueueSelf()
+    if not autoReopen then return end
+    local q = (queue_on_teleport or (syn and syn.queue_on_teleport))
+    if q and getgenv and getgenv()._LG_RAW_SCRIPT_ then
+        pcall(function() q(getgenv()._LG_RAW_SCRIPT_) end)
+    end
+end
+
+local function QueryPublicServers()
+    local out = {}
     local cursor = ""
     for _ = 1, 3 do
         local url = string.format(
@@ -861,242 +1317,70 @@ local function FetchPublicServers()
             game.PlaceId,
             cursor ~= "" and ("&cursor=" .. cursor) or ""
         )
-        local ok, raw = pcall(function()
-            return game:HttpGet(url)
-        end)
+        local ok, raw = pcall(function() return game:HttpGet(url) end)
         if not ok or not raw then break end
-
-        local decoded
-        ok, decoded = pcall(function()
-            return HttpService:JSONDecode(raw)
-        end)
-        if not ok or type(decoded) ~= "table" or type(decoded.data) ~= "table" then break end
-
-        for _, srv in ipairs(decoded.data) do
-            if type(srv) == "table" and srv.id and srv.id ~= game.JobId and (srv.playing or 0) < (srv.maxPlayers or 999) then
-                table.insert(servers, srv)
+        local okDec, data = pcall(function() return HttpService:JSONDecode(raw) end)
+        if not okDec or type(data) ~= "table" or type(data.data) ~= "table" then break end
+        for _, s in ipairs(data.data) do
+            if type(s) == "table" and s.id and s.id ~= game.JobId and (s.playing or 0) < (s.maxPlayers or 999) then
+                table.insert(out, s)
             end
         end
-
-        if decoded.nextPageCursor and decoded.nextPageCursor ~= "" then
-            cursor = decoded.nextPageCursor
-        else
-            break
-        end
+        if data.nextPageCursor and data.nextPageCursor ~= "" then cursor = data.nextPageCursor else break end
     end
-    return servers
+    return out
 end
 
-local function HopRandomServer()
-    QueueAutoReopen()
-    local list = FetchPublicServers()
-    if #list > 0 then
-        local chosen = list[math.random(1, #list)]
-        pcall(function()
-            TeleportService:TeleportToPlaceInstance(game.PlaceId, chosen.id, LocalPlayer)
-        end)
-    else
-        pcall(function()
-            TeleportService:Teleport(game.PlaceId, LocalPlayer)
-        end)
-    end
-end
-
-local function HopLeastPlayersServer()
-    QueueAutoReopen()
-    local list = FetchPublicServers()
-    if #list > 0 then
-        table.sort(list, function(a, b)
-            return (a.playing or 0) < (b.playing or 0)
-        end)
-        local fewest = list[1]
-        pcall(function()
-            TeleportService:TeleportToPlaceInstance(game.PlaceId, fewest.id, LocalPlayer)
-        end)
-    else
-        pcall(function()
-            TeleportService:Teleport(game.PlaceId, LocalPlayer)
-        end)
-    end
-end
-
--- ==========================================
--- 7. ĐĂNG KÝ CÁC CHỨC NĂNG THEO TAB
--- ==========================================
-
--- Tab 1: Kỹ năng
-CreateGlassCard(1, "Xuất hồn bay -> Nhập hồn", "Bay linh hồn tới đích rồi nhập hồn dịch chuyển", true, false, function()
-    PerformSpiritAstralTravel()
+-- Đăng ký các dòng chức năng cho Menu chính
+AddGlassRow(MainPages[1], "Xuất hồn bay -> Nhập hồn", "Bay linh hồn tới đích rồi nhập hồn (có hồi chiêu)", true, false, "DÙNG", function()
+    DoSpiritTravel()
 end)
 
-CreateGlassCard(1, "Lưu vị trí xuất hồn", "Đánh dấu tọa độ hiện tại làm điểm bay tới", true, false, function()
+AddGlassRow(MainPages[1], "Lưu điểm xuất hồn", "Lưu vị trí hiện tại làm điểm bay tới", true, false, "LƯU", function()
     local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
     if root then
-        savedSpiritCFrame = root.CFrame
+        savedSpiritCF = root.CFrame
+        PushIslandAlert("alert", "Đã lưu điểm xuất hồn", 1.5, nil, Color3.fromRGB(125, 225, 255))
     end
 end)
 
-local softSpeedOn = false
-CreateGlassCard(1, "Tăng tốc ổn định (Speed 42)", "Giữ tốc độ mượt, hạn chế giật bất thường", true, false, function()
-    local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-    if hum then
-        softSpeedOn = not softSpeedOn
-        hum.WalkSpeed = softSpeedOn and 42 or 16
+AddGlassRow(MainPages[2], "Mở DOORS Menu", "Xác nhận và chuyển sang giao diện DOORS", true, false, "MỞ", function()
+    OpenConfirmDoors()
+end)
+
+AddGlassRow(MainPages[3], "Tự động mở lại khi vào server", "Tự bật lại menu sau khi đổi server", false, true, nil, function(on)
+    autoReopen = on
+    if on then QueueSelf() end
+end)
+
+AddGlassRow(MainPages[3], "Vào lại server này", "Rejoin đúng server hiện tại", true, false, "VÀO", function()
+    QueueSelf()
+    pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer) end)
+end)
+
+AddGlassRow(MainPages[3], "Vào server ngẫu nhiên", "Chuyển sang server khác ngẫu nhiên", true, false, "ĐỔI", function()
+    QueueSelf()
+    local list = QueryPublicServers()
+    if #list > 0 then
+        local pick = list[math.random(1, #list)]
+        pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, pick.id, LocalPlayer) end)
+    else
+        pcall(function() TeleportService:Teleport(game.PlaceId, LocalPlayer) end)
     end
 end)
 
-CreateGlassCard(1, "Nhẹ người / Lướt không trung", "Giảm trọng lực giúp bay lượn & đáp êm", false, false, function(on)
-    workspace.Gravity = on and 70 or 196.2
-end)
-
--- Tab 2: Di chuyển
-local flyActive = false
-local flySpeed = 52
-local flyLoop
-local flyBV, flyBG
-local upHeld, downHeld = false, false
-
-local FlyControlBar = Instance.new("Frame")
-FlyControlBar.Size = UDim2.new(0, 134, 0, 44)
-FlyControlBar.Position = UDim2.new(0.5, 0, 0.84, 0)
-FlyControlBar.AnchorPoint = Vector2.new(0.5, 0.5)
-FlyControlBar.Visible = false
-FlyControlBar.ZIndex = 30
-FlyControlBar.Parent = ScreenGui
-ApplyGlassSurface(FlyControlBar, 99, 1.2, 0.36, false)
-
-local function CreateFlyStep(caption, offsetX, setter)
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.new(0, 58, 0, 32)
-    b.Position = UDim2.new(0.5, offsetX, 0.5, 0)
-    b.AnchorPoint = Vector2.new(0.5, 0.5)
-    b.Text = caption
-    b.Font = Enum.Font.GothamBold
-    b.TextSize = 11
-    b.TextColor3 = Color3.fromRGB(245, 250, 255)
-    b.AutoButtonColor = false
-    b.ZIndex = 31
-    b.Parent = FlyControlBar
-    ApplyGlassSurface(b, 99, 1.1, 0.45, false)
-
-    b.InputBegan:Connect(function(inp)
-        if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-            setter(true)
-        end
-    end)
-    b.InputEnded:Connect(function(inp)
-        if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-            setter(false)
-        end
-    end)
-end
-
-CreateFlyStep("Lên ▲", -32, function(v) upHeld = v end)
-CreateFlyStep("Xuống ▼", 32, function(v) downHeld = v end)
-
-local function StopFlight()
-    flyActive = false
-    FlyControlBar.Visible = false
-    upHeld, downHeld = false, false
-    if flyLoop then flyLoop:Disconnect() flyLoop = nil end
-    if flyBV then flyBV:Destroy() flyBV = nil end
-    if flyBG then flyBG:Destroy() flyBG = nil end
-    local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-    if hum then hum.PlatformStand = false end
-end
-
-local function StartFlight()
-    StopFlight()
-    local char = LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    if not root or not hum then return end
-
-    flyActive = true
-    FlyControlBar.Visible = true
-    hum.PlatformStand = true
-
-    flyBV = Instance.new("BodyVelocity")
-    flyBV.MaxForce = Vector3.new(1e5, 1e5, 1e5)
-    flyBV.Velocity = Vector3.zero
-    flyBV.Parent = root
-
-    flyBG = Instance.new("BodyGyro")
-    flyBG.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
-    flyBG.P = 2800
-    flyBG.Parent = root
-
-    flyLoop = RunService.RenderStepped:Connect(function()
-        if not flyActive or not root.Parent then
-            StopFlight()
-            return
-        end
-        local cam = workspace.CurrentCamera
-        local vel = hum.MoveDirection * flySpeed
-        if upHeld or UserInputService:IsKeyDown(Enum.KeyCode.Space) then
-            vel = vel + Vector3.new(0, flySpeed * 0.72, 0)
-        end
-        if downHeld or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
-            vel = vel - Vector3.new(0, flySpeed * 0.72, 0)
-        end
-        flyBV.Velocity = vel
-        flyBG.CFrame = CFrame.lookAt(root.Position, root.Position + cam.CFrame.LookVector)
-    end)
-end
-
-CreateGlassCard(2, "Bay tự do (Fly)", "Bay theo hướng nhìn + nút Lên/Xuống trên màn hình", false, false, function(on)
-    if on then StartFlight() else StopFlight() end
-end)
-
-local infJumpConn
-CreateGlassCard(2, "Nhảy vô hạn", "Nhảy thêm trên không khi cần vượt địa hình", false, false, function(on)
-    if on then
-        infJumpConn = UserInputService.JumpRequest:Connect(function()
-            local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-            if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
-        end)
-    elseif infJumpConn then
-        infJumpConn:Disconnect()
-        infJumpConn = nil
+AddGlassRow(MainPages[3], "Vào server ít người nhất", "Vào server công khai ít người nhất", true, false, "VÀO", function()
+    QueueSelf()
+    local list = QueryPublicServers()
+    if #list > 0 then
+        table.sort(list, function(a, b) return (a.playing or 0) < (b.playing or 0) end)
+        pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, list[1].id, LocalPlayer) end)
+    else
+        pcall(function() TeleportService:Teleport(game.PlaceId, LocalPlayer) end)
     end
 end)
 
-local noclipConn
-CreateGlassCard(2, "Xuyên tường (Noclip)", "Bỏ va chạm vật cản cho nhân vật", false, false, function(on)
-    if on then
-        noclipConn = RunService.Stepped:Connect(function()
-            if LocalPlayer.Character then
-                for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
-                    if part:IsA("BasePart") then part.CanCollide = false end
-                end
-            end
-        end)
-    elseif noclipConn then
-        noclipConn:Disconnect()
-        noclipConn = nil
-    end
-end)
-
--- Tab 3: Server
-CreateGlassCard(3, "Tự động mở lại menu khi vào server", "Tự bật lại giao diện sau khi đổi hoặc vào lại server", false, true, function(on)
-    autoReopenMenu = on
-    if on then QueueAutoReopen() end
-end)
-
-CreateGlassCard(3, "Vào lại server này", "Rejoin đúng server hiện tại (JobId)", true, false, function()
-    RejoinCurrentServer()
-end)
-
-CreateGlassCard(3, "Vào server ngẫu nhiên", "Chuyển sang một server khác ngẫu nhiên", true, false, function()
-    HopRandomServer()
-end)
-
-CreateGlassCard(3, "Vào server ít người nhất", "Tìm và vào server công khai ít người chơi nhất", true, false, function()
-    HopLeastPlayersServer()
-end)
-
--- Tab 4: Hệ thống
-CreateGlassCard(4, "Sáng toàn map", "Tăng độ sáng & xóa sương mù tối", false, false, function(on)
+AddGlassRow(MainPages[4], "Sáng toàn map", "Tăng độ sáng & giảm sương mù tối", false, false, nil, function(on)
     if on then
         Lighting.Brightness = 2.4
         Lighting.ClockTime = 14
@@ -1108,100 +1392,94 @@ CreateGlassCard(4, "Sáng toàn map", "Tăng độ sáng & xóa sương mù tố
     end
 end)
 
-local afkLoopConn
-CreateGlassCard(4, "Chống văng AFK", "Giữ kết nối khi đứng yên lâu", false, false, function(on)
+local afkLoop
+AddGlassRow(MainPages[4], "Chống văng AFK", "Giữ kết nối khi đứng yên lâu", false, false, nil, function(on)
     if on then
         local vu = game:GetService("VirtualUser")
-        afkLoopConn = LocalPlayer.Idled:Connect(function()
+        afkLoop = LocalPlayer.Idled:Connect(function()
             vu:CaptureController()
             vu:ClickButton2(Vector2.new())
         end)
-    elseif afkLoopConn then
-        afkLoopConn:Disconnect()
-        afkLoopConn = nil
+    elseif afkLoop then
+        afkLoop:Disconnect()
+        afkLoop = nil
     end
 end)
 
 -- ==========================================
--- 8. ĐIỀU KHIỂN ĐÓNG / MỞ MƯỢT KHÔNG KẸT
+-- 7. ĐÓNG / MỞ DYNAMIC ISLAND <-> MENU MƯỢT MÀ
 -- ==========================================
-local function SetMenuExpanded(targetOpen)
-    if animBusy then return end
-    if menuExpanded == targetOpen and MainShell.Visible then return end
-
+local function CollapseToIsland()
+    if animBusy or not menuExpanded then return end
     animBusy = true
-    menuExpanded = targetOpen
+    menuExpanded = false
+    ConfirmBox.Visible = false
+    MainView.Visible = false
+    DoorsView.Visible = false
+    activeLockMode = 0
+    UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+    SpinFish(-180)
 
-    if menuExpanded then
-        AnimateFishSpin(180)
-        WaveHitButton.Visible = false
-        MenuBody.Visible = false -- Chỉ hiện nội dung sau khi khung nở đủ lớn để không bị cắt
-
-        TweenService:Create(ShellCorner, T_EXPAND, {
-            CornerRadius = UDim.new(0, 26)
-        }):Play()
-
-        local openTween = TweenService:Create(MainShell, T_EXPAND, {
-            Size = UDim2.new(0, MENU_W, 0, MENU_H),
-            Position = UDim2.new(0.5, 0, 0, TOP_OFFSET),
-            BackgroundTransparency = 0.34
-        })
-        openTween:Play()
-
-        task.delay(0.16, function()
-            if menuExpanded and MainShell.Parent then
-                MenuBody.Visible = true
-            end
-        end)
-
-        openTween.Completed:Connect(function()
-            if menuExpanded then
-                MenuBody.Visible = true
-            end
-            animBusy = false
-        end)
-    else
-        AnimateFishSpin(-180)
-        MenuBody.Visible = false
-
-        TweenService:Create(ShellCorner, T_COLLAPSE, {
-            CornerRadius = UDim.new(1, 0)
-        }):Play()
-
-        local closeTween = TweenService:Create(MainShell, T_COLLAPSE, {
-            Size = UDim2.new(0, ISLAND_W, 0, ISLAND_H),
-            Position = UDim2.new(0.5, 0, 0, TOP_OFFSET),
-            BackgroundTransparency = 0.24
-        })
-        closeTween:Play()
-        closeTween.Completed:Connect(function()
-            if not menuExpanded then
-                WaveHitButton.Visible = true
-            end
-            animBusy = false
-        end)
-    end
+    TweenService:Create(ShellCorner, T_COLLAPSE, {CornerRadius = UDim.new(1, 0)}):Play()
+    local tw = TweenService:Create(MainShell, T_COLLAPSE, {
+        Size = UDim2.new(0, ISLAND_BASE_W, 0, ISLAND_BASE_H),
+        Position = UDim2.new(0.5, 0, 0, TOP_Y),
+        BackgroundTransparency = 0.24
+    })
+    tw:Play()
+    tw.Completed:Connect(function()
+        if not menuExpanded then
+            WaveZone.Visible = true
+        end
+        animBusy = false
+    end)
 end
 
-WaveHitButton.MouseButton1Click:Connect(function()
-    if not menuExpanded then
-        SetMenuExpanded(true)
-    end
-end)
+local function ExpandFromIsland()
+    if animBusy or menuExpanded then return end
+    animBusy = true
+    menuExpanded = true
+    WaveZone.Visible = false
+    AlertZone.Visible = false
+    SpinFish(180)
 
-FishBtn.MouseButton1Click:Connect(function()
-    if menuExpanded then
-        SetMenuExpanded(false)
-    end
-end)
+    local targetW = (activeMode == "DOORS") and DOORS_W or MAIN_W
+    local targetH = (activeMode == "DOORS") and DOORS_H or MAIN_H
 
--- Mở sẵn giao diện khi vừa khởi chạy (không khóa animBusy)
-SelectPage(1)
+    TweenService:Create(ShellCorner, T_EXPAND, {CornerRadius = UDim.new(0, 26)}):Play()
+    local tw = TweenService:Create(MainShell, T_EXPAND, {
+        Size = UDim2.new(0, targetW, 0, targetH),
+        Position = UDim2.new(0.5, 0, 0, TOP_Y),
+        BackgroundTransparency = 0.32
+    })
+    tw:Play()
+    task.delay(0.16, function()
+        if menuExpanded and MainShell.Parent then
+            if activeMode == "DOORS" then
+                DoorsView.Visible = true
+            else
+                MainView.Visible = true
+            end
+        end
+    end)
+    tw.Completed:Connect(function()
+        if menuExpanded then
+            if activeMode == "DOORS" then
+                DoorsView.Visible = true
+            else
+                MainView.Visible = true
+            end
+        end
+        animBusy = false
+    end)
+end
+
+FishBtn.MouseButton1Click:Connect(CollapseToIsland)
+DoorsFishBtn.MouseButton1Click:Connect(CollapseToIsland)
+WaveZone.MouseButton1Click:Connect(ExpandFromIsland)
+AlertZone.MouseButton1Click:Connect(ExpandFromIsland)
+
+-- Khởi tạo
+SelectMainTab(1)
 menuExpanded = true
-WaveHitButton.Visible = false
-MenuBody.Visible = true
-ShellCorner.CornerRadius = UDim.new(0, 26)
-MainShell.Size = UDim2.new(0, MENU_W, 0, MENU_H)
-MainShell.Position = UDim2.new(0.5, 0, 0, TOP_OFFSET)
-MainShell.BackgroundTransparency = 0.34
-QueueAutoReopen()
+QueueSelf()
