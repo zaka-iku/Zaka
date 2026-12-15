@@ -1,888 +1,529 @@
--- ==============================================================================
--- DOORS OTG ULTIMATE VIP V17 - LEVER ESP & ABSOLUTE SAFE ZONE DODGE ENGINE
--- ==============================================================================
+--[[
+    UI Library: Liquid Glass & Dynamic Island (iOS 27 Concept)
+    Optimized for: Delta Executor (Mobile & PC)
+    Author: Custom Build
+]]
 
-local UserInputService = game:GetService("UserInputService")
-local VirtualInputManager = game:GetService("VirtualInputManager")
-local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
-local GuiService = game:GetService("GuiService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 local CoreGui = game:GetService("CoreGui")
-local UserSettings = UserSettings():GetService("UserGameSettings")
-local Lighting = game:GetService("Lighting")
 
 local LocalPlayer = Players.LocalPlayer
-local Camera = workspace.CurrentCamera
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- 1. BẢO VỆ & DỌN DẸP GUI
-local TargetParent = CoreGui
-pcall(function()
-    if TargetParent:FindFirstChild("OTGDoorsVIPV17") then
-        TargetParent.OTGDoorsVIPV17:Destroy()
-    end
-end)
-if not TargetParent:FindFirstChild("OTGDoorsVIPV17") then
-    TargetParent = LocalPlayer:WaitForChild("PlayerGui")
-    if TargetParent:FindFirstChild("OTGDoorsVIPV17") then
-        TargetParent.OTGDoorsVIPV17:Destroy()
-    end
+-- Bảo vệ UI trên Delta (ưu tiên gethui hoặc CoreGui)
+local TargetParent = (gethui and gethui()) or CoreGui or PlayerGui
+
+-- Xóa UI cũ nếu chạy lại script
+if TargetParent:FindFirstChild("LiquidGlass_iOS27") then
+    TargetParent:FindFirstChild("LiquidGlass_iOS27"):Destroy()
 end
 
+-- Cấu hình Animation mượt (Spring / Quart)
+local TweenSmooth = TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local TweenBounce = TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local TweenFast   = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+-- Tạo ScreenGui chính
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "OTGDoorsVIPV17"
+ScreenGui.Name = "LiquidGlass_iOS27"
 ScreenGui.ResetOnSpawn = false
-ScreenGui.IgnoreGuiInset = true
-ScreenGui.DisplayOrder = 9999999
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = TargetParent
 
--- 2. TÂM NGẮM CROSSHAIR
-local NativeCenterDot = Instance.new("Frame")
-NativeCenterDot.Size = UDim2.new(0, 5, 0, 5)
-NativeCenterDot.AnchorPoint = Vector2.new(0.5, 0.5)
-NativeCenterDot.Position = UDim2.new(0.5, 0, 0.5, 0)
-NativeCenterDot.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-NativeCenterDot.ZIndex = 10
-NativeCenterDot.Parent = ScreenGui
-
-local dotCorner = Instance.new("UICorner")
-dotCorner.CornerRadius = UDim.new(1, 0)
-dotCorner.Parent = NativeCenterDot
-
-local dotStroke = Instance.new("UIStroke")
-dotStroke.Color = Color3.fromRGB(0, 0, 0)
-dotStroke.Thickness = 1.2
-dotStroke.Parent = NativeCenterDot
-
--- 3. HỆ THỐNG THÔNG BÁO QUÁI VẬT
-local NotifContainer = Instance.new("Frame")
-NotifContainer.Size = UDim2.new(0, 320, 0, 200)
-NotifContainer.Position = UDim2.new(0.5, -160, 0.05, 0)
-NotifContainer.BackgroundTransparency = 1
-NotifContainer.Parent = ScreenGui
-
-local NotifLayout = Instance.new("UIListLayout")
-NotifLayout.SortOrder = Enum.SortOrder.LayoutOrder
-NotifLayout.Padding = UDim.new(0, 6)
-NotifLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-NotifLayout.Parent = NotifContainer
-
-local rainbowStrokes = {}
-local hue = 0
-RunService.RenderStepped:Connect(function(delta)
-    hue = (hue + delta * 0.8) % 1
-    local rainbowColor = Color3.fromHSV(hue, 1, 1)
-    for stroke, _ in pairs(rainbowStrokes) do
-        if stroke and stroke.Parent then stroke.Color = rainbowColor end
-    end
-end)
-
-local function showMonsterAlert(text)
-    local notif = Instance.new("TextLabel")
-    notif.Size = UDim2.new(0, 300, 0, 40)
-    notif.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
-    notif.BackgroundTransparency = 0.15
-    notif.TextColor3 = Color3.fromRGB(255, 255, 255)
-    notif.Text = text
-    notif.Font = Enum.Font.SourceSansBold
-    notif.TextSize = 14
-    notif.ZIndex = 25
-    notif.Parent = NotifContainer
-
+-- Hàm hỗ trợ tạo bo góc & viền Glass chuyển động
+local function ApplyGlassStyle(instance, cornerRadius, strokeThickness, transparency)
     local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 8)
-    corner.Parent = notif
+    corner.CornerRadius = UDim.new(0, cornerRadius or 18)
+    corner.Parent = instance
 
-    local rainbowStroke = Instance.new("UIStroke")
-    rainbowStroke.Thickness = 2.5
-    rainbowStroke.Parent = notif
-    rainbowStrokes[rainbowStroke] = true
+    instance.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
+    instance.BackgroundTransparency = transparency or 0.28
 
-    task.delay(3, function()
-        rainbowStrokes[rainbowStroke] = nil
-        local tween = TweenService:Create(notif, TweenInfo.new(0.5), {TextTransparency = 1, BackgroundTransparency = 1})
-        tween:Play()
-        tween.Completed:Connect(function() notif:Destroy() end)
-    end)
-end
+    local stroke = Instance.new("UIStroke")
+    stroke.Thickness = strokeThickness or 1.4
+    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    stroke.Transparency = 0.25
+    stroke.Parent = instance
 
--- 4. NÚT TOGGLE MENU (P)
-local ToggleBtn = Instance.new("TextButton")
-ToggleBtn.Size = UDim2.new(0, 100, 0, 38)
-ToggleBtn.Position = UDim2.new(0.02, 0, 0.08, 0)
-ToggleBtn.BackgroundColor3 = Color3.fromRGB(0, 120, 255)
-ToggleBtn.BackgroundTransparency = 0.2
-ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-ToggleBtn.Text = "MENU (P)"
-ToggleBtn.Font = Enum.Font.SourceSansBold
-ToggleBtn.TextSize = 15
-ToggleBtn.ZIndex = 30
-ToggleBtn.Parent = ScreenGui
+    -- Hiệu ứng ánh sáng chạy trên viền Glass (Liquid Shimmer)
+    local gradient = Instance.new("UIGradient")
+    gradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(0.3, Color3.fromRGB(110, 210, 255)),
+        ColorSequenceKeypoint.new(0.6, Color3.fromRGB(180, 130, 255)),
+        ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 255, 255))
+    })
+    gradient.Rotation = 45
+    gradient.Parent = stroke
 
-local tCorner = Instance.new("UICorner")
-tCorner.CornerRadius = UDim.new(0, 8)
-tCorner.Parent = ToggleBtn
-
--- 5. GIAO DIỆN MENU CHÍNH
-local MainContainer = Instance.new("Frame")
-MainContainer.Size = UDim2.new(0, 780, 0, 320)
-MainContainer.Position = UDim2.new(0.5, -390, 0.5, -160)
-MainContainer.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
-MainContainer.BackgroundTransparency = 0.25
-MainContainer.Visible = true
-MainContainer.ZIndex = 30
-MainContainer.Parent = ScreenGui
-
-local mainCorner = Instance.new("UICorner")
-mainCorner.CornerRadius = UDim.new(0, 12)
-mainCorner.Parent = MainContainer
-
-local mainStroke = Instance.new("UIStroke")
-mainStroke.Color = Color3.fromRGB(0, 180, 255)
-mainStroke.Thickness = 2
-mainStroke.Parent = MainContainer
-
-local CloseBtn = Instance.new("TextButton")
-CloseBtn.Size = UDim2.new(0, 30, 0, 30)
-CloseBtn.Position = UDim2.new(1, -35, 0, 5)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(220, 40, 40)
-CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-CloseBtn.Text = "X"
-CloseBtn.Font = Enum.Font.SourceSansBold
-CloseBtn.TextSize = 16
-CloseBtn.ZIndex = 35
-CloseBtn.Parent = MainContainer
-
-local closeCorner = Instance.new("UICorner")
-closeCorner.CornerRadius = UDim.new(0, 6)
-closeCorner.Parent = CloseBtn
-
-CloseBtn.MouseButton1Click:Connect(function()
-    MainContainer.Visible = false
-end)
-
-local Part1 = Instance.new("ScrollingFrame")
-Part1.Size = UDim2.new(0, 460, 1, -20)
-Part1.Position = UDim2.new(0, 10, 0, 10)
-Part1.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-Part1.BackgroundTransparency = 0.5
-Part1.CanvasSize = UDim2.new(0, 680, 0, 230)
-Part1.ScrollBarThickness = 4
-Part1.ZIndex = 31
-Part1.Parent = MainContainer
-
-local p1Corner = Instance.new("UICorner")
-p1Corner.CornerRadius = UDim.new(0, 8)
-p1Corner.Parent = Part1
-
-local Part2 = Instance.new("ScrollingFrame")
-Part2.Size = UDim2.new(0, 280, 1, -20)
-Part2.Position = UDim2.new(0, 480, 0, 10)
-Part2.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-Part2.BackgroundTransparency = 0.5
-Part2.CanvasSize = UDim2.new(0, 0, 0, 880)
-Part2.ScrollBarThickness = 5
-Part2.ZIndex = 31
-Part2.Parent = MainContainer
-
-local p2Corner = Instance.new("UICorner")
-p2Corner.CornerRadius = UDim.new(0, 8)
-p2Corner.Parent = Part2
-
-local P2Title = Instance.new("TextLabel")
-P2Title.Size = UDim2.new(1, -40, 0, 30)
-P2Title.Position = UDim2.new(0, 10, 0, 5)
-P2Title.BackgroundTransparency = 1
-P2Title.Text = "DOORS VIP V17 ULTIMATE"
-P2Title.TextColor3 = Color3.fromRGB(255, 215, 0)
-P2Title.Font = Enum.Font.SourceSansBold
-P2Title.TextSize = 14
-P2Title.ZIndex = 32
-P2Title.Parent = Part2
-
-local CodeDisplay = Instance.new("TextLabel")
-CodeDisplay.Size = UDim2.new(0, 250, 0, 40)
-CodeDisplay.Position = UDim2.new(0, 15, 0, 40)
-CodeDisplay.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
-CodeDisplay.TextColor3 = Color3.fromRGB(0, 255, 150)
-CodeDisplay.Text = "Mật mã Door 50: [ Đang tìm sách... ]"
-CodeDisplay.Font = Enum.Font.SourceSansBold
-CodeDisplay.TextSize = 12
-CodeDisplay.ZIndex = 32
-CodeDisplay.Parent = Part2
-
-local codeCorner = Instance.new("UICorner")
-codeCorner.CornerRadius = UDim.new(0, 6)
-codeCorner.Parent = CodeDisplay
-
-local function createKey(text, posX, posY, sizeX, sizeY, keyCode, mouseEnum)
-    local btn = Instance.new("TextButton")
-    btn.Text = text
-    btn.Position = UDim2.new(0, posX, 0, posY)
-    btn.Size = UDim2.new(0, sizeX, 0, sizeY)
-    btn.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
-    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    btn.Font = Enum.Font.SourceSansBold
-    btn.TextSize = 12
-    btn.ZIndex = 32
-    btn.Parent = Part1
-
-    local kCorner = Instance.new("UICorner")
-    kCorner.CornerRadius = UDim.new(0, 5)
-    kCorner.Parent = btn
-
-    btn.MouseButton1Down:Connect(function()
-        btn.BackgroundColor3 = Color3.fromRGB(0, 140, 255)
-        if keyCode then VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
-        elseif mouseEnum then VirtualInputManager:SendMouseButtonEvent(0, 0, mouseEnum == "L" and 0 or 1, true, game, 0) end
+    -- Xoay nhẹ ánh sáng viền liên tục
+    task.spawn(function()
+        while instance and instance.Parent do
+            gradient.Rotation = (gradient.Rotation + 1.2) % 360
+            RunService.RenderStepped:Wait()
+        end
     end)
 
-    btn.MouseButton1Up:Connect(function()
-        btn.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
-        if keyCode then VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
-        elseif mouseEnum then VirtualInputManager:SendMouseButtonEvent(0, 0, mouseEnum == "L" and 0 or 1, false, game, 0) end
-    end)
+    return stroke, gradient
 end
 
-createKey("[L-Mouse]", 5, 5, 75, 30, nil, "L")
-createKey("[R-Mouse]", 85, 5, 75, 30, nil, "R")
-createKey("Esc", 165, 5, 35, 30, Enum.KeyCode.Escape)
-createKey("Tab", 5, 40, 45, 30, Enum.KeyCode.Tab)
-createKey("W", 105, 40, 35, 30, Enum.KeyCode.W)
-createKey("E", 145, 40, 45, 30, Enum.KeyCode.E)
-createKey("A", 65, 75, 35, 30, Enum.KeyCode.A)
-createKey("S", 105, 75, 35, 30, Enum.KeyCode.S)
-createKey("D", 145, 75, 35, 30, Enum.KeyCode.D)
-createKey("Shift", 5, 110, 55, 30, Enum.KeyCode.LeftShift)
-createKey("C", 65, 110, 45, 30, Enum.KeyCode.C)
-createKey("Space", 115, 110, 75, 30, Enum.KeyCode.Space)
+-- ==========================================
+-- 1. DYNAMIC ISLAND (GÓC TRÊN BÊN PHẢI)
+-- ==========================================
+local DynamicIsland = Instance.new("TextButton")
+DynamicIsland.Name = "DynamicIsland"
+DynamicIsland.Size = UDim2.new(0, 135, 0, 34)
+DynamicIsland.Position = UDim2.new(1, -20, 0, 16)
+DynamicIsland.AnchorPoint = Vector2.new(1, 0)
+DynamicIsland.Text = ""
+DynamicIsland.AutoButtonColor = false
+DynamicIsland.ClipsDescendants = true
+DynamicIsland.ZIndex = 10
+DynamicIsland.Parent = ScreenGui
 
-local letters = {"Q","R","T","Y","U","I","O","P","F","G","H","J","K","L","Z","X","V","B","N","M"}
-for i, l in ipairs(letters) do
-    local row = math.floor((i-1)/5)
-    local col = (i-1)%5
-    createKey(l, 200 + col*36, 5 + row*35, 33, 30, Enum.KeyCode[l])
-end
+ApplyGlassStyle(DynamicIsland, 99, 1.5, 0.18)
 
--- 6. TOGGLES CHỨC NĂNG
-local toggles = {
-    Lock = true,
-    AutoAimbot = true,
-    SupremeGod = true,
-    EarlyFastDodge = true,
-    ServerBypass99 = true,
-    ESPPlayers = true,
-    ESPDoors = true,
-    ESPLevers = true,     -- ESP Cần gạt mở cửa sắt (Màu Cam)
-    ESPBooks = true,
-    ESPItems = true,
-    ESPEntities = true,
-    Tracers = true,
-    FullBright = false,
-    SpeedHack = false,
-    FOVHack = true
-}
+-- Chấm trạng thái phát sáng (Pulse Dot)
+local StatusDot = Instance.new("Frame")
+StatusDot.Size = UDim2.new(0, 8, 0, 8)
+StatusDot.Position = UDim2.new(0, 14, 0.5, 0)
+StatusDot.AnchorPoint = Vector2.new(0, 0.5)
+StatusDot.BackgroundColor3 = Color3.fromRGB(80, 255, 170)
+StatusDot.Parent = DynamicIsland
+Instance.new("UICorner", StatusDot).CornerRadius = UDim.new(1, 0)
 
-local walkSpeedValue = 22
-local fovValue = 110
-
-local function createToggleBtn(title, posY, keyName)
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(0, 250, 0, 36)
-    btn.Position = UDim2.new(0, 15, 0, posY)
-    btn.BackgroundColor3 = toggles[keyName] and Color3.fromRGB(40, 180, 40) or Color3.fromRGB(180, 40, 40)
-    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    btn.Text = title .. ": " .. (toggles[keyName] and "ON" or "OFF")
-    btn.Font = Enum.Font.SourceSansBold
-    btn.TextSize = 13
-    btn.ZIndex = 32
-    btn.Parent = Part2
-
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 6)
-    corner.Parent = btn
-
-    btn.MouseButton1Click:Connect(function()
-        toggles[keyName] = not toggles[keyName]
-        btn.BackgroundColor3 = toggles[keyName] and Color3.fromRGB(40, 180, 40) or Color3.fromRGB(180, 40, 40)
-        btn.Text = title .. ": " .. (toggles[keyName] and "ON" or "OFF")
-    end)
-end
-
-createToggleBtn("1. Smart PC Lock 360°", 90, "Lock")
-createToggleBtn("2. Auto-Aimbot Cross-Map MAX", 132, "AutoAimbot")
-createToggleBtn("3. Supreme GodMode (Bất Tử)", 174, "SupremeGod")
-createToggleBtn("4. Early Fast Dodge (100m + 5s)", 216, "EarlyFastDodge")
-createToggleBtn("5. Server Bypass 99/99 Items", 258, "ServerBypass99")
-createToggleBtn("6. ESP Players (Người Chơi)", 300, "ESPPlayers")
-createToggleBtn("7. ESP Correct Door (Hồng)", 342, "ESPDoors")
-createToggleBtn("8. ESP Levers / Cần Gạt (Cam)", 384, "ESPLevers")
-createToggleBtn("9. ESP Sách Mật Mã Room 50 Only", 426, "ESPBooks")
-createToggleBtn("10. ESP Items Clean (Xanh)", 468, "ESPItems")
-createToggleBtn("11. ESP Monsters All Modes (Đỏ)", 510, "ESPEntities")
-createToggleBtn("12. Smooth Tracers (Tia Trắng)", 552, "Tracers")
-createToggleBtn("13. FullBright (Sáng Đêm)", 594, "FullBright")
-
-local SpeedTitle = Instance.new("TextLabel")
-SpeedTitle.Size = UDim2.new(0, 250, 0, 20)
-SpeedTitle.Position = UDim2.new(0, 15, 0, 638)
-SpeedTitle.BackgroundTransparency = 1
-SpeedTitle.Text = "Tốc độ chạy: " .. walkSpeedValue
-SpeedTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-SpeedTitle.Font = Enum.Font.SourceSansBold
-SpeedTitle.TextSize = 12
-SpeedTitle.ZIndex = 32
-SpeedTitle.Parent = Part2
-
-local SpeedMinus = Instance.new("TextButton")
-SpeedMinus.Size = UDim2.new(0, 120, 0, 28)
-SpeedMinus.Position = UDim2.new(0, 15, 0, 661)
-SpeedMinus.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
-SpeedMinus.TextColor3 = Color3.fromRGB(255, 255, 255)
-SpeedMinus.Text = "Giảm (-)"
-SpeedMinus.Font = Enum.Font.SourceSansBold
-SpeedMinus.TextSize = 12
-SpeedMinus.ZIndex = 32
-SpeedMinus.Parent = Part2
-SpeedMinus.MouseButton1Click:Connect(function()
-    walkSpeedValue = math.clamp(walkSpeedValue - 2, 16, 45)
-    SpeedTitle.Text = "Tốc độ chạy: " .. walkSpeedValue
-end)
-
-local SpeedPlus = Instance.new("TextButton")
-SpeedPlus.Size = UDim2.new(0, 120, 0, 28)
-SpeedPlus.Position = UDim2.new(0, 145, 0, 661)
-SpeedPlus.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
-SpeedPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
-SpeedPlus.Text = "Tăng (+)"
-SpeedPlus.Font = Enum.Font.SourceSansBold
-SpeedPlus.TextSize = 12
-SpeedPlus.ZIndex = 32
-SpeedPlus.Parent = Part2
-SpeedPlus.MouseButton1Click:Connect(function()
-    walkSpeedValue = math.clamp(walkSpeedValue + 2, 16, 45)
-    SpeedTitle.Text = "Tốc độ chạy: " .. walkSpeedValue
-end)
-
-createToggleBtn("14. SpeedHack Anti-TeleBack", 695, "SpeedHack")
-
-local FOVTitle = Instance.new("TextLabel")
-FOVTitle.Size = UDim2.new(0, 250, 0, 20)
-FOVTitle.Position = UDim2.new(0, 15, 0, 738)
-FOVTitle.BackgroundTransparency = 1
-FOVTitle.Text = "Góc nhìn FOV: " .. fovValue
-FOVTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-FOVTitle.Font = Enum.Font.SourceSansBold
-FOVTitle.TextSize = 12
-FOVTitle.ZIndex = 32
-FOVTitle.Parent = Part2
-
-local FOVMinus = Instance.new("TextButton")
-FOVMinus.Size = UDim2.new(0, 120, 0, 28)
-FOVMinus.Position = UDim2.new(0, 15, 0, 761)
-FOVMinus.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
-FOVMinus.TextColor3 = Color3.fromRGB(255, 255, 255)
-FOVMinus.Text = "FOV Giảm (-)"
-FOVMinus.Font = Enum.Font.SourceSansBold
-FOVMinus.TextSize = 12
-FOVMinus.ZIndex = 32
-FOVMinus.Parent = Part2
-FOVMinus.MouseButton1Click:Connect(function()
-    fovValue = math.clamp(fovValue - 5, 70, 140)
-    FOVTitle.Text = "Góc nhìn FOV: " .. fovValue
-end)
-
-local FOVPlus = Instance.new("TextButton")
-FOVPlus.Size = UDim2.new(0, 120, 0, 28)
-FOVPlus.Position = UDim2.new(0, 145, 0, 761)
-FOVPlus.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
-FOVPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
-FOVPlus.Text = "FOV Tăng (+)"
-FOVPlus.Font = Enum.Font.SourceSansBold
-FOVPlus.TextSize = 12
-FOVPlus.ZIndex = 32
-FOVPlus.Parent = Part2
-FOVPlus.MouseButton1Click:Connect(function()
-    fovValue = math.clamp(fovValue + 5, 70, 140)
-    FOVTitle.Text = "Góc nhìn FOV: " .. fovValue
-end)
-
-createToggleBtn("15. Mở rộng Góc nhìn FOV MAX", 795, "FOVHack")
-
-local function toggleMenu()
-    MainContainer.Visible = not MainContainer.Visible
-end
-
-ToggleBtn.MouseButton1Click:Connect(toggleMenu)
-UserInputService.InputBegan:Connect(function(input, gpe)
-    if input.KeyCode == Enum.KeyCode.P and not gpe then toggleMenu() end
-end)
-
--- 7. KHÓA CHUỘT 360 ĐỘ
-local cameraSens = 0.003
-local pitch, yaw = 0, 0
-local lastMousePos = UserInputService:GetMouseLocation()
-
-RunService.RenderStepped:Connect(function()
-    local isRobloxMenuOpen = GuiService:GetMenuIsOpen()
-    if isRobloxMenuOpen or MainContainer.Visible then
-        UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-        UserInputService.MouseIconEnabled = true
-        UserSettings.RotationType = Enum.RotationType.MovementRelative
-        return
-    end
-
-    if toggles.Lock then
-        UserInputService.MouseIconEnabled = false
-        UserSettings.RotationType = Enum.RotationType.CameraRelative
-        UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
-
-        local currentPos = UserInputService:GetMouseLocation()
-        local delta = currentPos - lastMousePos
-        lastMousePos = currentPos
-
-        if delta.Magnitude > 0 and delta.Magnitude < 100 then
-            local isFirstPerson = false
-            if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Head") then
-                if (Camera.CFrame.Position - LocalPlayer.Character.Head.Position).Magnitude < 2 then isFirstPerson = true end
-            end
-
-            if not isFirstPerson then
-                Camera.CameraType = Enum.CameraType.Scriptable
-                yaw = (yaw - (delta.X * cameraSens)) % (math.pi * 2)
-                pitch = math.clamp(pitch - (delta.Y * cameraSens), math.rad(-80), math.rad(80))
-                Camera.CFrame = CFrame.new(Camera.CFrame.Position) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
-            else
-                Camera.CameraType = Enum.CameraType.Custom
-            end
-        end
-    else
-        UserSettings.RotationType = Enum.RotationType.MovementRelative
-        UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-        UserInputService.MouseIconEnabled = true
-        if Camera.CameraType == Enum.CameraType.Scriptable then Camera.CameraType = Enum.CameraType.Custom end
+-- Sóng nhịp thở cho chấm trạng thái
+task.spawn(function()
+    while DynamicIsland.Parent do
+        TweenService:Create(StatusDot, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {BackgroundTransparency = 0.6}):Play()
+        task.wait(0.9)
+        TweenService:Create(StatusDot, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {BackgroundTransparency = 0}):Play()
+        task.wait(0.9)
     end
 end)
 
-local fastDodgeMonsters = {
-    "rush", "ambush", "a60", "a90", "a120", "blitz", "dread", "depth", "silence", "halt", "screech"
-}
+local IslandText = Instance.new("TextLabel")
+IslandText.Size = UDim2.new(1, -34, 1, 0)
+IslandText.Position = UDim2.new(0, 28, 0, 0)
+IslandText.BackgroundTransparency = 1
+IslandText.Text = "iOS 27 • Mở"
+IslandText.Font = Enum.Font.GothamBold
+IslandText.TextSize = 12
+IslandText.TextColor3 = Color3.fromRGB(245, 248, 255)
+IslandText.TextXAlignment = Enum.TextXAlignment.Left
+IslandText.Parent = DynamicIsland
 
-local dodgeTimer = 0
+-- ==========================================
+-- 2. KHUNG MENU CHÍNH (LIQUID GLASS)
+-- ==========================================
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 390, 0, 255)
+MainFrame.Position = UDim2.new(1, -20, 0, 58)
+MainFrame.AnchorPoint = Vector2.new(1, 0)
+MainFrame.ClipsDescendants = true
+MainFrame.Visible = false
+MainFrame.Parent = ScreenGui
 
--- 8. CORE ENGINE: ABSOLUTE SAFE ZONE + GODMODE + BYPASS 99/99
-RunService.Stepped:Connect(function()
-    if toggles.SpeedHack and LocalPlayer.Character then
-        local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-        if hum and hum.MoveDirection.Magnitude > 0 then hum.WalkSpeed = walkSpeedValue end
-    elseif LocalPlayer.Character then
-        local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-        if hum and hum.WalkSpeed ~= 16 then hum.WalkSpeed = 16 end
-    end
+ApplyGlassStyle(MainFrame, 24, 1.6, 0.25)
 
-    if toggles.FullBright then
-        Lighting.Ambient = Color3.fromRGB(255, 255, 255)
-        Lighting.Brightness = 2
-        Lighting.ClockTime = 14
-        Lighting.FogEnd = 100000
-    end
-
-    if toggles.FOVHack then Camera.FieldOfView = fovValue end
-
-    -- SUPREME GODMODE & GHOST SHIELD
-    if toggles.SupremeGod and LocalPlayer.Character then
-        local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-        if hum then
-            hum.Health = hum.MaxHealth
-            pcall(function()
-                for _, v in pairs(LocalPlayer.Character:GetChildren()) do
-                    if v:IsA("Folder") or v:IsA("StringValue") then
-                        if v.Name:lower():find("blind") or v.Name:lower():find("damage") or v.Name:lower():find("burn") then
-                            v:Destroy()
-                        end
-                    end
-                end
-            end)
-        end
-    end
-
-    -- SERVER BYPASS 99/99 ITEMS
-    if toggles.ServerBypass99 then
-        pcall(function()
-            for _, prompt in pairs(workspace:GetDescendants()) do
-                if prompt:IsA("ProximityPrompt") then
-                    prompt.HoldDuration = 0
-                    prompt.RequiresLineOfSight = false
-                    prompt.MaxActivationDistance = 25
-                    prompt.Enabled = true
-                end
-            end
-            for _, v in pairs(LocalPlayer.Backpack:GetChildren()) do
-                if v:IsA("Tool") then v.MaxStack = 99 end
-            end
-        end)
-    end
-
-    -- EARLY FAST DODGE + SAFE ZONE OFFSET (CHỐNG SÁT THƯƠNG DIỆN RỘNG KHI CHUI XUỐNG ĐẤT)
-    if toggles.EarlyFastDodge and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
-        local hrp = LocalPlayer.Character.HumanoidRootPart
-        local shouldDodge = false
-
-        for _, folder in ipairs({workspace, Camera}) do
-            for _, entity in pairs(folder:GetChildren()) do
-                local eName = entity.Name:lower()
-
-                if not eName:find("eyes") and not eName:find("seek") and not eName:find("lookman") then
-                    local pPart = entity:IsA("BasePart") and entity or entity:FindFirstChildWhichIsA("BasePart")
-                    if pPart then
-                        local dist = (pPart.Position - hrp.Position).Magnitude
-
-                        if eName:find("figure") then
-                            if dist <= 15 then
-                                shouldDodge = true
-                                break
-                            end
-                        else
-                            for _, mName in ipairs(fastDodgeMonsters) do
-                                if eName:find(mName) and dist <= 120 then -- Tăng bán kính quét lên 120m phản ứng siêu sớm
-                                    shouldDodge = true
-                                    break
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-            if shouldDodge then break end
-        end
-
-        if shouldDodge then
-            dodgeTimer = tick() + 5
-            -- Dời hitbox ra vùng an toàn ngoài tầm sát thương lan (xuống -600 và lệch sang 150 đơn vị)
-            hrp.CFrame = hrp.CFrame + Vector3.new(150, -600, 150)
-            hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-        elseif tick() < dodgeTimer then
-            hrp.CFrame = hrp.CFrame + Vector3.new(150, -600, 150)
-            hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-        end
-    end
-end)
-
--- 9. AUTO AIMBOT BULLET HOMING
-local allMonsterKeywords = {
-    "rush", "ambush", "seek", "figure", "eyes", "halt", "screech", "dupe", "hide", "jack", 
-    "a60", "a90", "a120", "blitz", "dread", "depth", "silence", "lookman", "entity", "monster"
-}
-
-UserInputService.InputBegan:Connect(function(input, gpe)
-    if not toggles.AutoAimbot then return end
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        task.spawn(function()
-            local targetMonster = nil
-            local shortestDist = math.huge
-            for _, folder in ipairs({workspace, Camera}) do
-                for _, entity in pairs(folder:GetChildren()) do
-                    local eName = entity.Name:lower()
-                    for _, mName in ipairs(allMonsterKeywords) do
-                        if eName:find(mName) then
-                            local part = entity:IsA("BasePart") and entity or entity:FindFirstChildWhichIsA("BasePart")
-                            if part then
-                                local dist = (part.Position - Camera.CFrame.Position).Magnitude
-                                if dist < shortestDist then
-                                    shortestDist = dist
-                                    targetMonster = part
-                                end
-                            end
-                            break
-                        end
-                    end
-                end
-            end
-            
-            if targetMonster then
-                for _, obj in pairs(workspace:GetDescendants()) do
-                    if obj:IsA("BasePart") and (obj.Name:lower():find("bullet") or obj.Name:lower():find("projectile") or obj.Name:lower():find("shot") or obj.Name:lower():find("ammo")) then
-                        obj.CFrame = CFrame.new(targetMonster.Position)
-                        obj.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-                    end
-                end
-            end
-        end)
-    end
-end)
-
--- 10. HỆ THỐNG ESP VIP V17 (CÓ ESP CẦN GẠT MÀU CAM)
-local espFolder = Instance.new("Folder")
-espFolder.Name = "VIP_V17_ESP"
-espFolder.Parent = ScreenGui
-
-local activeESPs = {}
-local activeTracers = {}
-
-local function createVisuals(targetModel, nameText, color, isMonster)
-    if not targetModel then return end
-    local id = targetModel:GetDebugId()
-    if activeESPs[id] then return end
-
-    local primaryPart = targetModel:IsA("BasePart") and targetModel or targetModel:FindFirstChildWhichIsA("BasePart")
-    if not primaryPart then return end
-
-    local highlight = Instance.new("Highlight")
-    highlight.Name = id .. "_H"
-    highlight.Adornee = targetModel
-    highlight.FillTransparency = isMonster and 0.4 or 0.85
-    highlight.FillColor = color
-    highlight.OutlineColor = color
-    highlight.OutlineTransparency = 0
-    highlight.Parent = espFolder
-
-    local bg = Instance.new("BillboardGui")
-    bg.Name = id .. "_B"
-    bg.Adornee = primaryPart
-    bg.Size = UDim2.new(0, 150, 0, 30)
-    bg.AlwaysOnTop = true
-    bg.Parent = espFolder
-
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, 0, 1, 0)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = nameText
-    lbl.TextColor3 = color
-    lbl.TextStrokeTransparency = 0
-    lbl.Font = Enum.Font.SourceSansBold
-    lbl.TextSize = 13
-    lbl.Parent = bg
-
-    activeESPs[id] = {Part = primaryPart, Color = color}
-end
-
-local function clearAll()
-    espFolder:ClearAllChildren()
-    activeESPs = {}
-    for _, line in pairs(activeTracers) do if line then line:Remove() end end
-    activeTracers = {}
-end
-
-local function isShelfOrJunk(name)
-    local n = name:lower()
-    if n:find("bookshelf") or n:find("shelf") or n:find("rack") or n:find("furniture") or n:find("stand") or n:find("board") or n:find("paper") or n:find("painting") then
-        return true
-    end
-    return false
-end
-
-local trueUsableItems = {
-    "fuse", "battery", "key", "flashlight", "lockpick", 
-    "vitamins", "crucifix", "skeletonkey", "gun", "shotgun", "tablet", "shears", "medkit", "herb", "smoothie"
-}
-
-local detectedMonsters = {}
-local collectedBooksCount = 0
+-- Hiệu ứng nền lỏng trôi nhẹ bên trong Menu (Ambient Liquid Blob)
+local LiquidGlow = Instance.new("ImageLabel")
+LiquidGlow.Size = UDim2.new(0, 260, 0, 260)
+LiquidGlow.Position = UDim2.new(0.2, 0, 0.2, 0)
+LiquidGlow.BackgroundTransparency = 1
+LiquidGlow.Image = "rbxassetid://5028857084" -- Soft radial glow
+LiquidGlow.ImageColor3 = Color3.fromRGB(95, 175, 255)
+LiquidGlow.ImageTransparency = 0.82
+LiquidGlow.ZIndex = 1
+LiquidGlow.Parent = MainFrame
 
 task.spawn(function()
-    while task.wait(0.3) do
-        clearAll()
-        local myPos = Camera.CFrame.Position
-        local screenCenter = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+    local t = 0
+    while MainFrame.Parent do
+        t = t + 0.02
+        LiquidGlow.Position = UDim2.new(0.3 + math.sin(t) * 0.25, 0, 0.2 + math.cos(t * 0.8) * 0.25, 0)
+        RunService.RenderStepped:Wait()
+    end
+end)
 
-        -- 1. ESP PLAYERS
-        if toggles.ESPPlayers then
-            for _, p in pairs(Players:GetPlayers()) do
-                if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
-                    local hrp = p.Character.HumanoidRootPart
-                    local dist = math.floor((hrp.Position - myPos).Magnitude)
-                    if dist <= 800 then
-                        createVisuals(p.Character, "👤 " .. p.Name .. " [" .. dist .. "m]", Color3.fromRGB(0, 255, 100), false)
-                    end
+-- Header Menu
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 40)
+Header.BackgroundTransparency = 1
+Header.ZIndex = 3
+Header.Parent = MainFrame
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(0.7, 0, 1, 0)
+TitleLabel.Position = UDim2.new(0, 16, 0, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = "LIQUID HUB  |  DELTA"
+TitleLabel.Font = Enum.Font.GothamBlack
+TitleLabel.TextSize = 13
+TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.ZIndex = 3
+TitleLabel.Parent = Header
+
+-- Nút thu gọn về Dynamic Island ở góc phải Header
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 62, 0, 24)
+CloseBtn.Position = UDim2.new(1, -14, 0.5, 0)
+CloseBtn.AnchorPoint = Vector2.new(1, 0.5)
+CloseBtn.Text = "Thu gọn"
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 11
+CloseBtn.TextColor3 = Color3.fromRGB(220, 235, 255)
+CloseBtn.ZIndex = 4
+CloseBtn.Parent = Header
+ApplyGlassStyle(CloseBtn, 12, 1, 0.4)
+
+-- ==========================================
+-- 3. THANH KÉO TÌM CHỨC NĂNG (SCRUBBING BAR)
+-- Giữ & kéo ngón tay qua lại để chuyển tab cực mượt
+-- ==========================================
+local TabBarContainer = Instance.new("Frame")
+TabBarContainer.Size = UDim2.new(1, -28, 0, 34)
+TabBarContainer.Position = UDim2.new(0, 14, 0, 42)
+TabBarContainer.ZIndex = 3
+TabBarContainer.Parent = MainFrame
+ApplyGlassStyle(TabBarContainer, 14, 1, 0.45)
+
+-- Viên thuốc sáng trượt theo tab đang chọn (Liquid Pill Indicator)
+local ActivePill = Instance.new("Frame")
+ActivePill.Size = UDim2.new(0.25, -6, 1, -6)
+ActivePill.Position = UDim2.new(0, 3, 0, 3)
+ActivePill.BackgroundColor3 = Color3.fromRGB(115, 190, 255)
+ActivePill.BackgroundTransparency = 0.65
+ActivePill.ZIndex = 4
+ActivePill.Parent = TabBarContainer
+Instance.new("UICorner", ActivePill).CornerRadius = UDim.new(0, 11)
+
+local PillStroke = Instance.new("UIStroke")
+PillStroke.Color = Color3.fromRGB(200, 235, 255)
+PillStroke.Thickness = 1
+PillStroke.Parent = ActivePill
+
+-- Vùng chứa nội dung các Tab
+local ContentContainer = Instance.new("Frame")
+ContentContainer.Size = UDim2.new(1, -28, 1, -88)
+ContentContainer.Position = UDim2.new(0, 14, 0, 82)
+ContentContainer.BackgroundTransparency = 1
+ContentContainer.ClipsDescendants = true
+ContentContainer.ZIndex = 3
+ContentContainer.Parent = MainFrame
+
+-- Dữ liệu các Tab
+local TabsData = {
+    {Name = "Nhân vật", Icon = "⚡"},
+    {Name = "Di chuyển", Icon = "🚀"},
+    {Name = "Hiển thị", Icon = "👁️"},
+    {Name = "Hệ thống", Icon = "⚙️"}
+}
+
+local TabButtons = {}
+local TabPages = {}
+local CurrentTabIndex = 1
+
+-- Hàm chuyển Tab mượt mà
+local function SelectTab(index)
+    index = math.clamp(index, 1, #TabsData)
+    if CurrentTabIndex == index and TabPages[index].Visible then return end
+    CurrentTabIndex = index
+
+    -- Di chuyển viên thuốc chỉ báo
+    local targetX = (index - 1) / #TabsData
+    TweenService:Create(ActivePill, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Position = UDim2.new(targetX, 3, 0, 3)
+    }):Play()
+
+    -- Cập nhật màu chữ & trang nội dung
+    for i, btn in ipairs(TabButtons) do
+        local isSelected = (i == index)
+        TweenService:Create(btn, TweenFast, {
+            TextColor3 = isSelected and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(165, 180, 205),
+            TextSize = isSelected and 12 or 11
+        }):Play()
+
+        local page = TabPages[i]
+        if isSelected then
+            page.Visible = true
+            page.Position = UDim2.new(0, 0, 0, 12)
+            TweenService:Create(page, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                Position = UDim2.new(0, 0, 0, 0)
+            }):Play()
+        else
+            page.Visible = false
+        end
+    end
+end
+
+-- Khởi tạo các nút Tab và Trang nội dung
+for i, data in ipairs(TabsData) do
+    local btn = Instance.new("TextLabel")
+    btn.Size = UDim2.new(1 / #TabsData, 0, 1, 0)
+    btn.Position = UDim2.new((i - 1) / #TabsData, 0, 0, 0)
+    btn.BackgroundTransparency = 1
+    btn.Text = data.Icon .. " " .. data.Name
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 11
+    btn.TextColor3 = Color3.fromRGB(165, 180, 205)
+    btn.ZIndex = 5
+    btn.Parent = TabBarContainer
+    table.insert(TabButtons, btn)
+
+    local scroll = Instance.new("ScrollingFrame")
+    scroll.Size = UDim2.new(1, 0, 1, 0)
+    scroll.BackgroundTransparency = 1
+    scroll.ScrollBarThickness = 2
+    scroll.ScrollBarImageColor3 = Color3.fromRGB(150, 210, 255)
+    scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    scroll.Visible = (i == 1)
+    scroll.ZIndex = 4
+    scroll.Parent = ContentContainer
+
+    local listLayout = Instance.new("UIListLayout")
+    listLayout.Padding = UDim.new(0, 8)
+    listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    listLayout.Parent = scroll
+
+    table.insert(TabPages, scroll)
+end
+
+-- Xử lý giữ và kéo ngón tay trên TabBar để lướt tìm chức năng (Touch & Mouse Scrubbing)
+local isScrubbing = false
+
+local function UpdateScrubPosition(inputPos)
+    local absPos = TabBarContainer.AbsolutePosition.X
+    local absSize = TabBarContainer.AbsoluteSize.X
+    local relativeX = math.clamp((inputPos.X - absPos) / absSize, 0, 0.999)
+    local targetIndex = math.floor(relativeX * #TabsData) + 1
+    SelectTab(targetIndex)
+end
+
+TabBarContainer.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        isScrubbing = true
+        -- Phóng nhẹ thanh Tab khi chạm vào tạo cảm giác xúc giác
+        TweenService:Create(ActivePill, TweenFast, {BackgroundTransparency = 0.45}):Play()
+        UpdateScrubPosition(input.Position)
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if isScrubbing and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+        UpdateScrubPosition(input.Position)
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if isScrubbing and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1) then
+        isScrubbing = false
+        TweenService:Create(ActivePill, TweenFast, {BackgroundTransparency = 0.65}):Play()
+    end
+end)
+
+-- ==========================================
+-- 4. HÀM TẠO NÚT BẬT/TẮT (TOGGLE) PHONG CÁCH GLASS
+-- ==========================================
+local function CreateGlassToggle(tabIndex, title, desc, callback)
+    local page = TabPages[tabIndex]
+    local card = Instance.new("TextButton")
+    card.Size = UDim2.new(1, -4, 0, 44)
+    card.Text = ""
+    card.AutoButtonColor = false
+    card.ZIndex = 4
+    card.Parent = page
+    ApplyGlassStyle(card, 14, 1, 0.52)
+
+    local lblTitle = Instance.new("TextLabel")
+    lblTitle.Size = UDim2.new(1, -65, 0, 20)
+    lblTitle.Position = UDim2.new(0, 12, 0, 5)
+    lblTitle.BackgroundTransparency = 1
+    lblTitle.Text = title
+    lblTitle.Font = Enum.Font.GothamBold
+    lblTitle.TextSize = 12
+    lblTitle.TextColor3 = Color3.fromRGB(245, 250, 255)
+    lblTitle.TextXAlignment = Enum.TextXAlignment.Left
+    lblTitle.ZIndex = 5
+    lblTitle.Parent = card
+
+    local lblDesc = Instance.new("TextLabel")
+    lblDesc.Size = UDim2.new(1, -65, 0, 16)
+    lblDesc.Position = UDim2.new(0, 12, 0, 23)
+    lblDesc.BackgroundTransparency = 1
+    lblDesc.Text = desc
+    lblDesc.Font = Enum.Font.Gotham
+    lblDesc.TextSize = 10
+    lblDesc.TextColor3 = Color3.fromRGB(170, 185, 210)
+    lblDesc.TextXAlignment = Enum.TextXAlignment.Left
+    lblDesc.ZIndex = 5
+    lblDesc.Parent = card
+
+    -- Công tắc gạt iOS
+    local switchBg = Instance.new("Frame")
+    switchBg.Size = UDim2.new(0, 40, 0, 22)
+    switchBg.Position = UDim2.new(1, -12, 0.5, 0)
+    switchBg.AnchorPoint = Vector2.new(1, 0.5)
+    switchBg.BackgroundColor3 = Color3.fromRGB(60, 70, 90)
+    switchBg.ZIndex = 5
+    switchBg.Parent = card
+    Instance.new("UICorner", switchBg).CornerRadius = UDim.new(1, 0)
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.new(0, 16, 0, 16)
+    knob.Position = UDim2.new(0, 3, 0.5, 0)
+    knob.AnchorPoint = Vector2.new(0, 0.5)
+    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    knob.ZIndex = 6
+    knob.Parent = switchBg
+    Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+
+    local toggled = false
+    card.MouseButton1Click:Connect(function()
+        toggled = not toggled
+        TweenService:Create(switchBg, TweenFast, {
+            BackgroundColor3 = toggled and Color3.fromRGB(75, 215, 145) or Color3.fromRGB(60, 70, 90)
+        }):Play()
+        TweenService:Create(knob, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Position = toggled and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
+        }):Play()
+        task.spawn(callback, toggled)
+    end)
+end
+
+-- ==========================================
+-- 5. THÊM CHỨC NĂNG MẪU VÀO CÁC TAB
+-- ==========================================
+CreateGlassToggle(1, "Tăng tốc độ (Speed 50)", "Giúp nhân vật chạy nhanh mượt mà", function(state)
+    local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+    if hum then hum.WalkSpeed = state and 50 or 16 end
+end)
+
+CreateGlassToggle(1, "Nhảy siêu cao (Jump 100)", "Tăng lực bật nhảy vượt địa hình", function(state)
+    local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+    if hum then
+        hum.UseJumpPower = true
+        hum.JumpPower = state and 100 or 50
+    end
+end)
+
+local infJumpConn
+CreateGlassToggle(2, "Nhảy vô hạn (Infinite Jump)", "Chạm nút nhảy liên tục trên không", function(state)
+    if state then
+        infJumpConn = UserInputService.JumpRequest:Connect(function()
+            local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+            if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+        end)
+    else
+        if infJumpConn then infJumpConn:Disconnect() end
+    end
+end)
+
+local noclipConn
+CreateGlassToggle(2, "Đi xuyên tường (Noclip)", "Di chuyển xuyên qua mọi vật cản", function(state)
+    if state then
+        noclipConn = RunService.Stepped:Connect(function()
+            if LocalPlayer.Character then
+                for _, v in ipairs(LocalPlayer.Character:GetDescendants()) do
+                    if v:IsA("BasePart") then v.CanCollide = false end
                 end
             end
-        end
+        end)
+    else
+        if noclipConn then noclipConn:Disconnect() end
+    end
+end)
 
-        -- 2. ESP CỬA ĐÚNG
-        if toggles.ESPDoors then
-            local currentRooms = workspace:FindFirstChild("CurrentRooms")
-            if currentRooms then
-                for _, room in pairs(currentRooms:GetChildren()) do
-                    local door = room:FindFirstChild("Door")
-                    if door then
-                        local dPart = door:FindFirstChild("Door") or door:FindFirstChildWhichIsA("BasePart")
-                        if dPart then
-                            local dist = (dPart.Position - myPos).Magnitude
-                            if dist <= 500 then
-                                createVisuals(door, "🚪 Cửa " .. room.Name .. " [" .. math.floor(dist) + 1 .. "m]", Color3.fromRGB(255, 105, 180), false)
-                                if toggles.Tracers then
-                                    local screenPos, onScreen = Camera:WorldToViewportPoint(dPart.Position)
-                                    if onScreen then
-                                        local line = Drawing.new("Line")
-                                        line.From = screenCenter
-                                        line.To = Vector2.new(screenPos.X, screenPos.Y)
-                                        line.Color = Color3.fromRGB(255, 105, 180)
-                                        line.Thickness = 1.5
-                                        line.Visible = true
-                                        table.insert(activeTracers, line)
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-
-        -- 3. ESP CẦN GẠT / CÔNG TẮC MỞ CỬA SẮT (MÀU CAM)
-        if toggles.ESPLevers then
-            local currentRooms = workspace:FindFirstChild("CurrentRooms")
-            if currentRooms then
-                for _, room in pairs(currentRooms:GetChildren()) do
-                    for _, obj in pairs(room:GetDescendants()) do
-                        local oName = obj.Name:lower()
-                        if oName:find("lever") or oName:find("switch") or oName:find("breaker") then
-                            local tPart = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
-                            if tPart then
-                                local dist = (tPart.Position - myPos).Magnitude
-                                if dist <= 500 then
-                                    createVisuals(obj, "🔌 Cần Gạt [" .. math.floor(dist) + 1 .. "m]", Color3.fromRGB(255, 140, 0), false)
-                                    if toggles.Tracers then
-                                        local sPos, onScr = Camera:WorldToViewportPoint(tPart.Position)
-                                        if onScr then
-                                            local line = Drawing.new("Line")
-                                            line.From = screenCenter
-                                            line.To = Vector2.new(sPos.X, sPos.Y)
-                                            line.Color = Color3.fromRGB(255, 140, 0)
-                                            line.Thickness = 1.2
-                                            line.Visible = true
-                                            table.insert(activeTracers, line)
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-
-        -- 4. ESP SÁCH MẬT MÃ ROOM 50 ONLY (VÀNG)
-        if toggles.ESPBooks then
-            local currentRooms = workspace:FindFirstChild("CurrentRooms")
-            if currentRooms then
-                collectedBooksCount = 0
-                for _, room in pairs(currentRooms:GetChildren()) do
-                    for _, obj in pairs(room:GetDescendants()) do
-                        if not isShelfOrJunk(obj.Name) then
-                            local oName = obj.Name:lower()
-                            if oName == "livehintbook" then
-                                local tPart = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
-                                if tPart then
-                                    local dist = (tPart.Position - myPos).Magnitude
-                                    if dist <= 500 then
-                                        collectedBooksCount = collectedBooksCount + 1
-                                        createVisuals(obj, "📖 Sách Mật Mã [" .. math.floor(dist) + 1 .. "m]", Color3.fromRGB(255, 215, 0), false)
-                                        if toggles.Tracers then
-                                            local sPos, onScr = Camera:WorldToViewportPoint(tPart.Position)
-                                            if onScr then
-                                                local line = Drawing.new("Line")
-                                                line.From = screenCenter
-                                                line.To = Vector2.new(sPos.X, sPos.Y)
-                                                line.Color = Color3.fromRGB(255, 215, 0)
-                                                line.Thickness = 1.2
-                                                line.Visible = true
-                                                table.insert(activeTracers, line)
-                                            end
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-                if collectedBooksCount >= 5 then CodeDisplay.Text = "Mật mã Door 50: ĐÃ ĐỦ SÁCH!"
-                else CodeDisplay.Text = "Sách đã tìm: " .. collectedBooksCount .. " / 5" end
-            end
-        end
-
-        -- 5. ESP ITEMS CHUẨN XUYÊN TỦ 100% (XANH BIỂN)
-        if toggles.ESPItems then
-            local currentRooms = workspace:FindFirstChild("CurrentRooms")
-            if currentRooms then
-                for _, room in pairs(currentRooms:GetChildren()) do
-                    for _, obj in pairs(room:GetDescendants()) do
-                        if not isShelfOrJunk(obj.Name) then
-                            local oName = obj.Name:lower()
-                            local isValid = false
-                            for _, k in ipairs(trueUsableItems) do
-                                if oName:find(k) then isValid = true break end
-                            end
-
-                            if isValid then
-                                local tPart = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
-                                if tPart then
-                                    local dist = (tPart.Position - myPos).Magnitude
-                                    if dist <= 500 then
-                                        local isInLocker = false
-                                        if obj:FindFirstAncestor("Wardrobe") or obj:FindFirstAncestor("Drawer") or obj:FindFirstAncestor("Chest") or obj:FindFirstAncestor("Locker") or obj:FindFirstAncestor("Cabinet") or obj:FindFirstAncestor("Desk") then
-                                            isInLocker = true
-                                        end
-                                        local prefixTag = isInLocker and "[Trong Tủ] " or "[Item] "
-                                        createVisuals(obj, prefixTag .. obj.Name .. " [" .. math.floor(dist) + 1 .. "m]", Color3.fromRGB(0, 220, 255), false)
-
-                                        if toggles.Tracers then
-                                            local sPos, onScr = Camera:WorldToViewportPoint(tPart.Position)
-                                            if onScr then
-                                                local line = Drawing.new("Line")
-                                                line.From = screenCenter
-                                                line.To = Vector2.new(sPos.X, sPos.Y)
-                                                line.Color = Color3.fromRGB(0, 220, 255)
-                                                line.Thickness = 1
-                                                line.Visible = true
-                                                table.insert(activeTracers, line)
-                                            end
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-
-        -- 6. ESP QUÁI VẬT TẤT CẢ MODES & TIA TRẮNG
-        if toggles.ESPEntities then
-            for _, folder in ipairs({workspace, Camera}) do
-                for _, entity in pairs(folder:GetChildren()) do
-                    local eName = entity.Name:lower()
-                    for _, mName in ipairs(allMonsterKeywords) do
-                        if eName:find(mName) then
-                            createVisuals(entity, "⚠️ " .. entity.Name:upper() .. " ⚠️", Color3.fromRGB(255, 0, 0), true)
-                            local eId = entity:GetDebugId()
-                            if not detectedMonsters[eId] then
-                                detectedMonsters[eId] = true
-                                showMonsterAlert("🚨 CẢNH BÁO: " .. entity.Name:upper() .. " ĐANG TẤN CÔNG!")
-                            end
-
-                            if toggles.Tracers then
-                                local pPart = entity:IsA("BasePart") and entity or entity:FindFirstChildWhichIsA("BasePart")
-                                if pPart then
-                                    local sPos, onScr = Camera:WorldToViewportPoint(pPart.Position)
-                                    if onScr then
-                                        local line = Drawing.new("Line")
-                                        line.From = screenCenter
-                                        line.To = Vector2.new(sPos.X, sPos.Y)
-                                        line.Color = Color3.fromRGB(255, 0, 0)
-                                        line.Thickness = 2
-                                        line.Visible = true
-                                        table.insert(activeTracers, line)
-                                    end
-                                end
-                            end
-                            break
-                        end
-                    end
-                end
+CreateGlassToggle(3, "Định vị người chơi (ESP Highlight)", "Làm nổi bật viền người chơi khác", function(state)
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            local hl = plr.Character:FindFirstChild("GlassESP")
+            if state and not hl then
+                hl = Instance.new("Highlight")
+                hl.Name = "GlassESP"
+                hl.FillColor = Color3.fromRGB(100, 200, 255)
+                hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+                hl.FillTransparency = 0.5
+                hl.Parent = plr.Character
+            elseif not state and hl then
+                hl:Destroy()
             end
         end
     end
 end)
 
-showMonsterAlert("DOORS VIP V17 Lever ESP & Safe Zone Loaded!")
+CreateGlassToggle(4, "Chống văng AFK (Anti-AFK)", "Tự động giữ kết nối không bị kick", function(state)
+    if state then
+        local vu = game:GetService("VirtualUser")
+        LocalPlayer.Idled:Connect(function()
+            vu:CaptureController()
+            vu:ClickButton2(Vector2.new())
+        end)
+    end
+end)
+
+-- ==========================================
+-- 6. ANIMATION ĐÓNG / MỞ DYNAMIC ISLAND <-> MENU
+-- ==========================================
+local isMenuOpen = false
+
+local function ToggleMenu(openState)
+    isMenuOpen = openState
+    if isMenuOpen then
+        -- Dynamic Island giãn nở nhẹ báo hiệu mở
+        TweenService:Create(DynamicIsland, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Size = UDim2.new(0, 155, 0, 34)
+        }):Play()
+        IslandText.Text = "iOS 27 • Đang mở"
+        StatusDot.BackgroundColor3 = Color3.fromRGB(115, 190, 255)
+
+        -- Bung khung Menu chính từ góc trên bên phải
+        MainFrame.Visible = true
+        MainFrame.Size = UDim2.new(0, 135, 0, 34)
+        MainFrame.Position = UDim2.new(1, -20, 0, 16)
+        MainFrame.BackgroundTransparency = 0.85
+
+        TweenService:Create(MainFrame, TweenBounce, {
+            Size = UDim2.new(0, 390, 0, 255),
+            Position = UDim2.new(1, -20, 0, 58),
+            BackgroundTransparency = 0.25
+        }):Play()
+    else
+        -- Thu gọn Menu chính hút ngược vào Dynamic Island
+        TweenService:Create(DynamicIsland, TweenSmooth, {
+            Size = UDim2.new(0, 135, 0, 34)
+        }):Play()
+        IslandText.Text = "iOS 27 • Mở"
+        StatusDot.BackgroundColor3 = Color3.fromRGB(80, 255, 170)
+
+        local closeTween = TweenService:Create(MainFrame, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+            Size = UDim2.new(0, 135, 0, 34),
+            Position = UDim2.new(1, -20, 0, 16),
+            BackgroundTransparency = 0.95
+        })
+        closeTween:Play()
+        closeTween.Completed:Connect(function()
+            if not isMenuOpen then
+                MainFrame.Visible = false
+            end
+        end)
+    end
+end
+
+DynamicIsland.MouseButton1Click:Connect(function()
+    ToggleMenu(not isMenuOpen)
+end)
+
+CloseBtn.MouseButton1Click:Connect(function()
+    ToggleMenu(false)
+end)
+
+-- Chọn Tab đầu tiên và mở sẵn menu khi vừa chạy script
+SelectTab(1)
+ToggleMenu(true)
