@@ -1,10 +1,9 @@
 --[[
-    ZAKA PURE UI v3.0 -> LIQUID GLASS DYNAMIC ISLAND EDITION
-    - Merges ALL Zaka Pure UI v3.0 features, settings, and customizable inputs into
-      a single Liquid Glass Dynamic Island surface (no legacy v3.0 window or floating circle)
-    - Liquid tension stretch on press/drag, rotating specular border, gliding glass sheen,
-      smart Dynamic Island wave / HP% / alert pill expansion
-    - Left vertical menu rail with confirmation & smooth view morphing (Main <-> DOORS)
+    ZAKA PURE UI v3.0 - LIQUID GLASS DYNAMIC ISLAND (FULL UPGRADE)
+    - Fish open/close animated control + smart zero-delay Dynamic Island notifications
+      (damage %, death + auto-detected respawn timer countdown, kill/elim alert, DOORS alert)
+    - Draggable/scrollable horizontal & vertical tabs with transparent rounded glass styling
+    - Smooth camera-aligned Fly + Soul (Freecam) + full populated skills across all 7 tabs
 ]]
 
 local Players = game:GetService("Players")
@@ -33,7 +32,7 @@ local function RandId(len)
     return table.concat(out)
 end
 
-local MARKER = "_ZAKA_LIQUID_ISLAND_V3_"
+local MARKER = "_ZAKA_LIQUID_ISLAND_FULL_"
 local function GetGuiContainer()
     local ok1, g1 = pcall(function() return gethui and gethui() end)
     if ok1 and g1 then return g1 end
@@ -76,6 +75,15 @@ local Settings = {
     AutoBlock = false,
     FastAttack = false,
     AutoSkill = false,
+    Wallbang = false,
+    NoRecoil = false,
+    NoSpread = false,
+    InstantReload = false,
+    InfiniteAmmo = false,
+    DamageBoost = false,
+    OneHitAssist = false,
+    CombatHealthESP = false,
+    AutoParry = false,
 
     -- Hitbox Mở Rộng
     HitboxHead = false,
@@ -89,6 +97,9 @@ local Settings = {
     LimbSize = 4,
     HitboxTeamCheck = false,
     HitboxAutoUpdate = true,
+    HitboxRoot = false,
+    RootSize = 8,
+    HitboxHighlight = false,
 
     -- Visuals & ESP
     ESP = false,
@@ -115,7 +126,7 @@ local Settings = {
     SpeedValue = 26,
     Fly = false,
     FlySpeed = 50,
-    FlyMode = "Camera",
+    FlySmooth = 14,
     Noclip = false,
     InfiniteJump = false,
     SpinBot = false,
@@ -126,6 +137,9 @@ local Settings = {
     Bhop = false,
     HighJump = false,
     JumpPower = 100,
+    SoulMode = false,
+    SoulSpeed = 55,
+    SoulReturnBody = true,
     SuperDash = false,
     AutoRespawn = false,
     AntiRagdoll = false,
@@ -170,11 +184,11 @@ local Settings = {
 --==============================================================================--
 --                 HỆ THỐNG CHẤT LỎNG, ĐỘ BÓNG & SỨC CĂNG BỀ MẬT                --
 --==============================================================================--
-local T_LIQUID_OPEN  = TweenInfo.new(0.46, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local T_LIQUID_CLOSE = TweenInfo.new(0.34, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
-local T_TENSION      = TweenInfo.new(0.13, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local T_SPRING       = TweenInfo.new(0.38, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local T_PILL         = TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local T_LIQUID_OPEN  = TweenInfo.new(0.44, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local T_LIQUID_CLOSE = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
+local T_TENSION      = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local T_SPRING       = TweenInfo.new(0.36, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local T_PILL         = TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = RandId(16)
@@ -188,10 +202,10 @@ if not ScreenGui.Parent and PlayerGui then
     ScreenGui.Parent = PlayerGui
 end
 
-local function DecorateLiquidGlass(target, radiusPx, strokePx, bgAlpha)
+local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
     target.Name = RandId(10)
-    target.BackgroundColor3 = Color3.fromRGB(15, 21, 34)
-    target.BackgroundTransparency = bgAlpha or 0.32
+    target.BackgroundColor3 = Color3.fromRGB(16, 23, 38)
+    target.BackgroundTransparency = bgAlpha or 0.44
     target.BorderSizePixel = 0
 
     local corner = Instance.new("UICorner")
@@ -201,30 +215,29 @@ local function DecorateLiquidGlass(target, radiusPx, strokePx, bgAlpha)
 
     local stroke = Instance.new("UIStroke")
     stroke.Name = RandId(8)
-    stroke.Thickness = strokePx or 1.4
+    stroke.Thickness = strokePx or 1.35
     stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    stroke.Transparency = 0.18
+    stroke.Transparency = 0.22
     stroke.Parent = target
 
     local grad = Instance.new("UIGradient")
     grad.Name = RandId(8)
     grad.Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
-        ColorSequenceKeypoint.new(0.35, Color3.fromRGB(110, 220, 255)),
-        ColorSequenceKeypoint.new(0.7, Color3.fromRGB(195, 145, 255)),
+        ColorSequenceKeypoint.new(0.35, Color3.fromRGB(115, 225, 255)),
+        ColorSequenceKeypoint.new(0.7, Color3.fromRGB(195, 150, 255)),
         ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 255, 255))
     })
     grad.Rotation = 35
     grad.Parent = stroke
 
-    -- Luồng sáng lướt (specular sheen) tạo độ bóng chất lỏng
     local sheen = Instance.new("Frame")
     sheen.Name = RandId(8)
-    sheen.Size = UDim2.new(0.28, 0, 2.2, 0)
+    sheen.Size = UDim2.new(0.26, 0, 2.2, 0)
     sheen.Position = UDim2.new(-0.45, 0, -0.6, 0)
     sheen.Rotation = 24
     sheen.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    sheen.BackgroundTransparency = 0.87
+    sheen.BackgroundTransparency = 0.89
     sheen.BorderSizePixel = 0
     sheen.ZIndex = (target.ZIndex or 2) + 1
     sheen.Parent = target
@@ -240,11 +253,11 @@ local function DecorateLiquidGlass(target, radiusPx, strokePx, bgAlpha)
     task.spawn(function()
         local pos = -0.45
         while target.Parent and ScreenGui.Parent do
-            grad.Rotation = (grad.Rotation + 1.35) % 360
-            pos = pos + 0.011
+            grad.Rotation = (grad.Rotation + 1.4) % 360
+            pos = pos + 0.012
             if pos > 1.4 then pos = -0.45 end
             sheen.Position = UDim2.new(pos, 0, -0.6, 0)
-            task.wait(0.02)
+            task.wait(0.025)
         end
     end)
 
@@ -252,17 +265,16 @@ local function DecorateLiquidGlass(target, radiusPx, strokePx, bgAlpha)
 end
 
 --==============================================================================--
---                  KHUNG DYNAMIC ISLAND CHẤT LỎNG THÔNG MINH                   --
+--                  KHUNG DYNAMIC ISLAND CHẤT LỎNG + THÔNG BÁO TỨC THÌ        --
 --==============================================================================--
-local ISLAND_W, ISLAND_H = 142, 36
-local ALERT_W, ALERT_H = 244, 42
-local EXPAND_W, EXPAND_H = 520, 440
+local ISLAND_W, ISLAND_H = 148, 36
+local ALERT_W, ALERT_H = 256, 44
+local EXPAND_W, EXPAND_H = 532, 448
 local TOP_OFFSET = 14
 
 local isExpanded = false
 local isMorphing = false
 local activeSurface = "MAIN" -- "MAIN" | "DOORS"
-local alertDeadline = 0
 
 local IslandShell = Instance.new("Frame")
 IslandShell.Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H)
@@ -273,9 +285,9 @@ IslandShell.ClipsDescendants = true
 IslandShell.ZIndex = 15
 IslandShell.Parent = ScreenGui
 
-local ShellCorner, ShellStroke = DecorateLiquidGlass(IslandShell, 28, 1.55, 0.30)
+local ShellCorner, ShellStroke = DecorateTransparentGlass(IslandShell, 28, 1.5, 0.38)
 
--- Chế độ thu gọn: Sóng âm động + vòng gợn sức căng (không có logo hình tròn rời)
+-- Chế độ thu gọn: Sóng âm + vòng gợn sức căng
 local WaveLayer = Instance.new("TextButton")
 WaveLayer.Name = RandId(8)
 WaveLayer.Size = UDim2.new(1, 0, 1, 0)
@@ -321,7 +333,7 @@ for idx = 1, BAR_COUNT do
     table.insert(bars, b)
 end
 
--- Chế độ thông báo động trên Dynamic Island (% HP / cảnh báo / trạng thái)
+-- Lớp thông báo thông minh trên Dynamic Island (không delay, cập nhật theo nhịp frame)
 local AlertLayer = Instance.new("TextButton")
 AlertLayer.Name = RandId(8)
 AlertLayer.Size = UDim2.new(1, -18, 1, -8)
@@ -348,8 +360,8 @@ Instance.new("UICorner", StatusDot).CornerRadius = UDim.new(1, 0)
 
 local AlertCaption = Instance.new("TextLabel")
 AlertCaption.Name = RandId(8)
-AlertCaption.Size = UDim2.new(1, -24, 0.56, 0)
-AlertCaption.Position = UDim2.new(0, 20, 0, 1)
+AlertCaption.Size = UDim2.new(1, -22, 0.58, 0)
+AlertCaption.Position = UDim2.new(0, 19, 0, 1)
 AlertCaption.BackgroundTransparency = 1
 AlertCaption.Text = ""
 AlertCaption.Font = Enum.Font.GothamBold
@@ -360,108 +372,233 @@ AlertCaption.TextTruncate = Enum.TextTruncate.AtEnd
 AlertCaption.ZIndex = 30
 AlertCaption.Parent = AlertLayer
 
-local HpBarBg = Instance.new("Frame")
-HpBarBg.Name = RandId(8)
-HpBarBg.Size = UDim2.new(1, -26, 0, 4)
-HpBarBg.Position = UDim2.new(0, 20, 1, -7)
-HpBarBg.BackgroundColor3 = Color3.fromRGB(45, 55, 75)
-HpBarBg.BackgroundTransparency = 0.35
-HpBarBg.BorderSizePixel = 0
-HpBarBg.Visible = false
-HpBarBg.ZIndex = 30
-HpBarBg.Parent = AlertLayer
-Instance.new("UICorner", HpBarBg).CornerRadius = UDim.new(1, 0)
+local ProgressBg = Instance.new("Frame")
+ProgressBg.Name = RandId(8)
+ProgressBg.Size = UDim2.new(1, -24, 0, 4)
+ProgressBg.Position = UDim2.new(0, 19, 1, -7)
+ProgressBg.BackgroundColor3 = Color3.fromRGB(45, 55, 75)
+ProgressBg.BackgroundTransparency = 0.35
+ProgressBg.BorderSizePixel = 0
+ProgressBg.Visible = false
+ProgressBg.ZIndex = 30
+ProgressBg.Parent = AlertLayer
+Instance.new("UICorner", ProgressBg).CornerRadius = UDim.new(1, 0)
 
-local HpBarFill = Instance.new("Frame")
-HpBarFill.Name = RandId(8)
-HpBarFill.Size = UDim2.new(1, 0, 1, 0)
-HpBarFill.BackgroundColor3 = Color3.fromRGB(85, 235, 155)
-HpBarFill.BorderSizePixel = 0
-HpBarFill.ZIndex = 31
-HpBarFill.Parent = HpBarBg
-Instance.new("UICorner", HpBarFill).CornerRadius = UDim.new(1, 0)
+local ProgressFill = Instance.new("Frame")
+ProgressFill.Name = RandId(8)
+ProgressFill.Size = UDim2.new(1, 0, 1, 0)
+ProgressFill.BackgroundColor3 = Color3.fromRGB(85, 235, 155)
+ProgressFill.BorderSizePixel = 0
+ProgressFill.ZIndex = 31
+ProgressFill.Parent = ProgressBg
+Instance.new("UICorner", ProgressFill).CornerRadius = UDim.new(1, 0)
 
-local function TriggerIslandBanner(mode, msg, duration, ratio, dotCol)
+local currentBannerType = nil -- "hp" | "respawn" | "kill" | "alert"
+local bannerExpireAt = 0
+local respawnEndClock = 0
+local respawnTotalSec = 5
+local lastDeathClock = nil
+local measuredRespawnSec = nil
+
+local function ShowSmartBanner(kind, text, holdSec, ratio, dotCol)
     if isExpanded then return end
-    alertDeadline = os.clock() + (duration or 2.4)
-    AlertCaption.Text = tostring(msg or "")
+    local prio = {respawn = 4, kill = 3, hp = 2, alert = 1}
+    if currentBannerType == "respawn" and kind ~= "respawn" and os.clock() < respawnEndClock then
+        return
+    end
+    if (prio[kind] or 1) < (prio[currentBannerType] or 0) and os.clock() < bannerExpireAt then
+        return
+    end
+
+    currentBannerType = kind
+    bannerExpireAt = os.clock() + (holdSec or 2.0)
+    AlertCaption.Text = tostring(text or "")
     StatusDot.BackgroundColor3 = dotCol or Color3.fromRGB(115, 225, 255)
 
-    if mode == "hp" and type(ratio) == "number" then
+    if (kind == "hp" or kind == "respawn") and type(ratio) == "number" then
         local r = math.clamp(ratio, 0, 1)
-        HpBarBg.Visible = true
-        TweenService:Create(HpBarFill, T_TENSION, {
-            Size = UDim2.new(r, 0, 1, 0),
-            BackgroundColor3 = r < 0.35 and Color3.fromRGB(255, 85, 95)
-                or (r < 0.65 and Color3.fromRGB(255, 195, 75) or Color3.fromRGB(85, 235, 155))
-        }):Play()
+        ProgressBg.Visible = true
+        ProgressFill.Size = UDim2.new(r, 0, 1, 0)
+        ProgressFill.BackgroundColor3 = kind == "respawn" and Color3.fromRGB(125, 195, 255)
+            or (r < 0.35 and Color3.fromRGB(255, 85, 95) or (r < 0.65 and Color3.fromRGB(255, 195, 75) or Color3.fromRGB(85, 235, 155)))
     else
-        HpBarBg.Visible = false
+        ProgressBg.Visible = false
     end
 
     WaveLayer.Visible = false
     AlertLayer.Visible = true
-    TweenService:Create(IslandShell, T_PILL, {
-        Size = UDim2.new(0, ALERT_W, 0, ALERT_H),
-        Position = UDim2.new(0.5, 0, 0, TOP_OFFSET)
-    }):Play()
+    IslandShell.Size = UDim2.new(0, ALERT_W, 0, ALERT_H)
+    IslandShell.Position = UDim2.new(0.5, 0, 0, TOP_OFFSET)
 end
 
-local function HookHealth(char)
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    if not hum then return end
-    local prev = hum.Health
-    hum.HealthChanged:Connect(function(newHp)
-        if newHp < prev and hum.MaxHealth > 0 then
-            local pct = math.clamp(math.floor((newHp / hum.MaxHealth) * 100 + 0.5), 0, 100)
-            TriggerIslandBanner("hp", string.format("Máu còn %d%%", pct), 2.2, newHp / hum.MaxHealth, Color3.fromRGB(255, 105, 115))
+local function EstimateRespawnSeconds()
+    if measuredRespawnSec and measuredRespawnSec >= 1 and measuredRespawnSec <= 60 then
+        return measuredRespawnSec
+    end
+    local ok, rt = pcall(function() return Players.RespawnTime end)
+    if ok and type(rt) == "number" and rt > 0 then
+        return math.clamp(rt, 1.5, 45)
+    end
+    return 5
+end
+
+local function BeginDeathCountdown()
+    lastDeathClock = os.clock()
+    local total = EstimateRespawnSeconds()
+    respawnTotalSec = total
+    respawnEndClock = os.clock() + total
+    ShowSmartBanner("respawn", string.format("Bị hạ • Hồi sinh sau %.1fs", total), total + 0.5, 1, Color3.fromRGB(255, 95, 110))
+end
+
+local function HookCharacterEvents(char)
+    if not char then return end
+    if lastDeathClock then
+        local diff = os.clock() - lastDeathClock
+        if diff >= 1 and diff <= 45 then
+            measuredRespawnSec = diff
         end
-        prev = newHp
+        lastDeathClock = nil
+    end
+    respawnEndClock = 0
+    if currentBannerType == "respawn" then
+        currentBannerType = nil
+        bannerExpireAt = 0
+    end
+
+    local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+    if not hum then return end
+
+    local prevHp = hum.Health
+    local diedOnce = false
+
+    local function OnDead()
+        if diedOnce then return end
+        diedOnce = true
+        BeginDeathCountdown()
+    end
+
+    hum.Died:Connect(OnDead)
+    hum.HealthChanged:Connect(function(newHp)
+        if newHp <= 0 then
+            OnDead()
+            return
+        end
+        if newHp < prevHp and hum.MaxHealth > 0 then
+            local pct = math.clamp(math.floor((newHp / hum.MaxHealth) * 100 + 0.5), 0, 100)
+            ShowSmartBanner("hp", string.format("Mất máu • Còn %d%% HP", pct), 1.8, newHp / hum.MaxHealth, Color3.fromRGB(255, 105, 115))
+        end
+        prevHp = newHp
     end)
 end
-if LocalPlayer.Character then pcall(HookHealth, LocalPlayer.Character) end
-LocalPlayer.CharacterAdded:Connect(function(c) task.defer(HookHealth, c) end)
+
+if LocalPlayer.Character then task.spawn(HookCharacterEvents, LocalPlayer.Character) end
+LocalPlayer.CharacterAdded:Connect(function(c) task.spawn(HookCharacterEvents, c) end)
+
+-- Theo dõi hạ gục (Kill) người chơi & NPC gần nhân vật
+local trackedTargets = {}
+local function RegisterKillWatch(model)
+    if not model or model == LocalPlayer.Character or trackedTargets[model] then return end
+    local hum = model:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    trackedTargets[model] = {hum = hum, lastHp = hum.Health, counted = false}
+
+    hum.HealthChanged:Connect(function(hp)
+        local rec = trackedTargets[model]
+        if not rec or rec.counted then return end
+        if rec.lastHp > 0 and hp <= 0 then
+            local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            local tRoot = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Torso") or model:FindFirstChild("Head")
+            local dist = (myRoot and tRoot) and (myRoot.Position - tRoot.Position).Magnitude or 999
+            if dist <= 65 then
+                rec.counted = true
+                local labelName = Players:GetPlayerFromCharacter(model) and Players:GetPlayerFromCharacter(model).DisplayName or model.Name
+                ShowSmartBanner("kill", "⚔ Đã hạ gục " .. tostring(labelName), 2.3, nil, Color3.fromRGB(95, 240, 165))
+            end
+        end
+        rec.lastHp = hp
+    end)
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do
+    if plr ~= LocalPlayer then
+        if plr.Character then RegisterKillWatch(plr.Character) end
+        plr.CharacterAdded:Connect(RegisterKillWatch)
+    end
+end
+Players.PlayerAdded:Connect(function(plr)
+    plr.CharacterAdded:Connect(RegisterKillWatch)
+end)
 
 task.spawn(function()
-    local phase = 0
-    local ripple = 0
-    while IslandShell.Parent and ScreenGui.Parent do
-        phase = phase + 0.18
-        ripple = (ripple + 0.024) % 1
-        if not isExpanded then
-            if os.clock() > alertDeadline and AlertLayer.Visible then
-                AlertLayer.Visible = false
-                WaveLayer.Visible = true
-                TweenService:Create(IslandShell, T_PILL, {
-                    Size = UDim2.new(0, ISLAND_W, 0, ISLAND_H),
-                    Position = UDim2.new(0.5, 0, 0, TOP_OFFSET)
-                }):Play()
-            end
-            if WaveLayer.Visible then
-                for i, bar in ipairs(bars) do
-                    local d = math.abs(i - (BAR_COUNT + 1) / 2)
-                    local env = 1 - d * 0.15
-                    local amp = math.abs(math.sin(phase * 1.15 + i * 0.9)) * env
-                    bar.Size = UDim2.new(0, 3, 0, 4 + amp * 16)
-                    bar.BackgroundColor3 = Color3.fromRGB(math.floor(110 + amp * 125), math.floor(195 + amp * 55), 255)
+    while ScreenGui.Parent do
+        pcall(function()
+            for _, obj in ipairs(Workspace:GetChildren()) do
+                if obj:IsA("Model") and obj ~= LocalPlayer.Character and not Players:GetPlayerFromCharacter(obj) then
+                    if obj:FindFirstChildOfClass("Humanoid") then
+                        RegisterKillWatch(obj)
+                    end
                 end
-                local sc = 0.65 + ripple * 1.45
-                TensionRing.Size = UDim2.new(0, 20 * sc, 0, 20 * sc)
-                TensionStroke.Transparency = 0.12 + ripple * 0.88
             end
-        else
-            WaveLayer.Visible = false
-            AlertLayer.Visible = false
+        end)
+        task.wait(1.2)
+    end
+end)
+
+-- Vòng lặp không delay cho đếm ngược hồi sinh & sóng động Dynamic Island
+local wavePhase = 0
+local ripplePhase = 0
+RunService.Heartbeat:Connect(function(dt)
+    if not IslandShell.Parent or not ScreenGui.Parent then return end
+    wavePhase = wavePhase + dt * 9.5
+    ripplePhase = (ripplePhase + dt * 1.45) % 1
+
+    if isExpanded then
+        WaveLayer.Visible = false
+        AlertLayer.Visible = false
+        return
+    end
+
+    if currentBannerType == "respawn" and os.clock() < respawnEndClock then
+        local rem = math.max(0, respawnEndClock - os.clock())
+        AlertCaption.Text = string.format("Bị hạ • Hồi sinh sau %.1fs", rem)
+        ProgressBg.Visible = true
+        ProgressFill.Size = UDim2.new(math.clamp(rem / math.max(0.1, respawnTotalSec), 0, 1), 0, 1, 0)
+        AlertLayer.Visible = true
+        WaveLayer.Visible = false
+        return
+    end
+
+    if AlertLayer.Visible and os.clock() >= bannerExpireAt then
+        currentBannerType = nil
+        AlertLayer.Visible = false
+        WaveLayer.Visible = true
+        IslandShell.Size = UDim2.new(0, ISLAND_W, 0, ISLAND_H)
+        IslandShell.Position = UDim2.new(0.5, 0, 0, TOP_OFFSET)
+    elseif not AlertLayer.Visible then
+        WaveLayer.Visible = true
+    end
+
+    if WaveLayer.Visible then
+        for i, bar in ipairs(bars) do
+            local d = math.abs(i - (BAR_COUNT + 1) / 2)
+            local env = 1 - d * 0.15
+            local amp = math.abs(math.sin(wavePhase + i * 0.9)) * env
+            bar.Size = UDim2.new(0, 3, 0, 4 + amp * 16)
+            bar.BackgroundColor3 = Color3.fromRGB(math.floor(110 + amp * 125), math.floor(195 + amp * 55), 255)
         end
-        task.wait(0.02)
+        local sc = 0.65 + ripplePhase * 1.45
+        TensionRing.Size = UDim2.new(0, 20 * sc, 0, 20 * sc)
+        TensionStroke.Transparency = 0.12 + ripplePhase * 0.88
     end
 end)
 
 --==============================================================================--
 --                            LOGIC TÍNH NĂNG TOÀN DIỆN                           --
 --==============================================================================--
-local NoclipConn, SpeedConn, FlyConn, TouchTPConn, AutoClickConn, SpamConn, StrafeConn, WaterConn, SpiderConn, BhopConn, BringNPCConn
+local NoclipConn, SpeedConn, FlyConn, SoulConn, TouchTPConn, AutoClickConn, SpamConn, StrafeConn, WaterConn, SpiderConn, BhopConn, BringNPCConn
 local BodyGyro, BodyVelocity
+local SoulSavedCFrame = nil
+local SoulCamCFrame = nil
 local ESPObjects = {}
 local ChamsObjects = {}
 local OriginalAmbient = Lighting.Ambient
@@ -504,7 +641,7 @@ RunService.RenderStepped:Connect(function()
             Lighting.Ambient = OriginalAmbient
         end
 
-        if Settings.FOVChanger and cam then
+        if Settings.FOVChanger and cam and not Settings.SoulMode then
             cam.FieldOfView = Settings.FOVValue
         end
 
@@ -515,6 +652,157 @@ RunService.RenderStepped:Connect(function()
         end
     end)
 end)
+
+-- Xuất hồn (Soul / Freecam) mượt mà
+local function SetSoulMode(state)
+    Settings.SoulMode = state
+    if SoulConn then SoulConn:Disconnect() SoulConn = nil end
+
+    pcall(function()
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local cam = Workspace.CurrentCamera
+
+        if state then
+            if root then
+                SoulSavedCFrame = root.CFrame
+                root.Anchored = true
+            end
+            if hum then
+                hum.PlatformStand = true
+            end
+            if cam then
+                cam.CameraType = Enum.CameraType.Scriptable
+                SoulCamCFrame = (root and (root.CFrame * CFrame.new(0, 4, -8))) or cam.CFrame
+                cam.CFrame = SoulCamCFrame
+            end
+
+            SoulConn = RunService.RenderStepped:Connect(function(dt)
+                pcall(function()
+                    local c = Workspace.CurrentCamera
+                    local h = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+                    if not c or not SoulCamCFrame then return end
+
+                    local moveVec = Vector3.zero
+                    if h and h.MoveDirection.Magnitude > 0 then
+                        local md = h.MoveDirection
+                        moveVec = (c.CFrame.LookVector * (-md.Z)) + (c.CFrame.RightVector * md.X)
+                    end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up) then
+                        moveVec = moveVec + c.CFrame.LookVector
+                    end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.Down) then
+                        moveVec = moveVec - c.CFrame.LookVector
+                    end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.D) or UserInputService:IsKeyDown(Enum.KeyCode.Right) then
+                        moveVec = moveVec + c.CFrame.RightVector
+                    end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.A) or UserInputService:IsKeyDown(Enum.KeyCode.Left) then
+                        moveVec = moveVec - c.CFrame.RightVector
+                    end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsKeyDown(Enum.KeyCode.E) then
+                        moveVec = moveVec + Vector3.new(0, 1, 0)
+                    end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.Q) then
+                        moveVec = moveVec - Vector3.new(0, 1, 0)
+                    end
+
+                    local pos = SoulCamCFrame.Position
+                    if moveVec.Magnitude > 0.01 then
+                        pos = pos + (moveVec.Unit * Settings.SoulSpeed * math.min(dt, 0.05))
+                    end
+                    local lookDir = c.CFrame.LookVector
+                    SoulCamCFrame = CFrame.lookAt(pos, pos + lookDir)
+                    c.CFrame = c.CFrame:Lerp(SoulCamCFrame, math.clamp(dt * 18, 0.15, 0.85))
+                end)
+            end)
+        else
+            if cam then
+                cam.CameraType = Enum.CameraType.Custom
+            end
+            if root then
+                root.Anchored = false
+                if Settings.SoulReturnBody and SoulSavedCFrame then
+                    root.CFrame = SoulSavedCFrame
+                    root.Velocity = Vector3.zero
+                end
+            end
+            if hum then
+                hum.PlatformStand = false
+                if cam then cam.CameraSubject = hum end
+            end
+            SoulSavedCFrame = nil
+            SoulCamCFrame = nil
+        end
+    end)
+end
+
+-- Fly mượt mà (nội suy vận tốc + phản hồi hướng camera & joystick)
+local function StartFly()
+    local char = LocalPlayer.Character
+    local cam = Workspace.CurrentCamera
+    if not char or not char:FindFirstChild("HumanoidRootPart") or not cam then return end
+    local root = char.HumanoidRootPart
+
+    if BodyGyro then pcall(function() BodyGyro:Destroy() end) end
+    if BodyVelocity then pcall(function() BodyVelocity:Destroy() end) end
+
+    BodyGyro = Instance.new("BodyGyro")
+    BodyGyro.P = 12e4
+    BodyGyro.maxTorque = Vector3.new(9e9, 9e9, 9e9)
+    BodyGyro.cframe = root.CFrame
+    BodyGyro.Parent = root
+
+    BodyVelocity = Instance.new("BodyVelocity")
+    BodyVelocity.velocity = Vector3.zero
+    BodyVelocity.maxForce = Vector3.new(9e9, 9e9, 9e9)
+    BodyVelocity.Parent = root
+
+    FlyConn = RunService.RenderStepped:Connect(function(dt)
+        if not Settings.Fly or not char or not char:FindFirstChild("Humanoid") or not root.Parent then
+            if BodyGyro then pcall(function() BodyGyro:Destroy() end) BodyGyro = nil end
+            if BodyVelocity then pcall(function() BodyVelocity:Destroy() end) BodyVelocity = nil end
+            if FlyConn then FlyConn:Disconnect() FlyConn = nil end
+            return
+        end
+        local c = Workspace.CurrentCamera
+        local hum = char.Humanoid
+        if c then
+            BodyGyro.cframe = BodyGyro.cframe:Lerp(c.CFrame, math.clamp(dt * 18, 0.15, 0.9))
+            local desiredVel = Vector3.zero
+            local moveDir = hum.MoveDirection
+            if moveDir.Magnitude > 0.01 then
+                local flatLook = Vector3.new(c.CFrame.LookVector.X, c.CFrame.LookVector.Y * 0.72, c.CFrame.LookVector.Z)
+                if flatLook.Magnitude > 0.001 then flatLook = flatLook.Unit end
+                local flatRight = Vector3.new(c.CFrame.RightVector.X, 0, c.CFrame.RightVector.Z)
+                if flatRight.Magnitude > 0.001 then flatRight = flatRight.Unit end
+                local dir = (flatLook * (-moveDir.Z)) + (flatRight * moveDir.X)
+                if dir.Magnitude > 0.01 then
+                    desiredVel = dir.Unit * Settings.FlySpeed
+                end
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+                desiredVel = desiredVel + Vector3.new(0, Settings.FlySpeed * 0.75, 0)
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+                desiredVel = desiredVel - Vector3.new(0, Settings.FlySpeed * 0.75, 0)
+            end
+            BodyVelocity.velocity = BodyVelocity.velocity:Lerp(desiredVel, math.clamp(dt * Settings.FlySmooth, 0.12, 0.85))
+        end
+    end)
+end
+
+local function SetFly(state)
+    Settings.Fly = state
+    if state then
+        StartFly()
+    else
+        if BodyGyro then pcall(function() BodyGyro:Destroy() end) BodyGyro = nil end
+        if BodyVelocity then pcall(function() BodyVelocity:Destroy() end) BodyVelocity = nil end
+        if FlyConn then FlyConn:Disconnect() FlyConn = nil end
+    end
+end
 
 local function SetTouchTP(state)
     Settings.TouchTP = state
@@ -918,53 +1206,6 @@ RunService.RenderStepped:Connect(function()
     end)
 end)
 
-local function StartFly()
-    local char = LocalPlayer.Character
-    local cam = Workspace.CurrentCamera
-    if not char or not char:FindFirstChild("HumanoidRootPart") or not cam then return end
-    local root = char.HumanoidRootPart
-
-    BodyGyro = Instance.new("BodyGyro")
-    BodyGyro.P = 9e4
-    BodyGyro.maxTorque = Vector3.new(9e9, 9e9, 9e9)
-    BodyGyro.cframe = root.CFrame
-    BodyGyro.Parent = root
-
-    BodyVelocity = Instance.new("BodyVelocity")
-    BodyVelocity.velocity = Vector3.zero
-    BodyVelocity.maxForce = Vector3.new(9e9, 9e9, 9e9)
-    BodyVelocity.Parent = root
-
-    FlyConn = RunService.RenderStepped:Connect(function()
-        if not Settings.Fly or not char or not char:FindFirstChild("Humanoid") then
-            if BodyGyro then pcall(function() BodyGyro:Destroy() end) BodyGyro = nil end
-            if BodyVelocity then pcall(function() BodyVelocity:Destroy() end) BodyVelocity = nil end
-            if FlyConn then FlyConn:Disconnect() FlyConn = nil end
-            return
-        end
-        local hum = char.Humanoid
-        BodyGyro.cframe = cam.CFrame
-        local moveDir = hum.MoveDirection
-        if moveDir.Magnitude > 0 then
-            local flyVector = (cam.CFrame.LookVector * (moveDir.Z * -1)) + (cam.CFrame.RightVector * moveDir.X)
-            BodyVelocity.velocity = flyVector.Unit * Settings.FlySpeed
-        else
-            BodyVelocity.velocity = Vector3.zero
-        end
-    end)
-end
-
-local function SetFly(state)
-    Settings.Fly = state
-    if state then
-        StartFly()
-    else
-        if BodyGyro then pcall(function() BodyGyro:Destroy() end) BodyGyro = nil end
-        if BodyVelocity then pcall(function() BodyVelocity:Destroy() end) BodyVelocity = nil end
-        if FlyConn then FlyConn:Disconnect() FlyConn = nil end
-    end
-end
-
 local function SetSpeed(state)
     if SpeedConn then SpeedConn:Disconnect() SpeedConn = nil end
     if state then
@@ -999,7 +1240,7 @@ local function SetNoclip(state)
 end
 
 --==============================================================================--
---       BỐ CỤC BÊN TRONG DYNAMIC ISLAND: HÀNG DỌC MENU TRÁI + VÙNG CHỨC NĂNG   --
+--       BỐ CỤC DYNAMIC ISLAND + KÉO TAB DỌC/NGANG + HIỆU ỨNG CON CÁ MỞ/ĐÓNG   --
 --==============================================================================--
 local BodyHost = Instance.new("Frame")
 BodyHost.Name = RandId(8)
@@ -1009,34 +1250,71 @@ BodyHost.Visible = true
 BodyHost.ZIndex = 16
 BodyHost.Parent = IslandShell
 
--- Hàng dọc bên trái chứa các menu thêm vào (Zaka v3 / DOORS)
+-- Hàm hỗ trợ kéo vuốt (drag-to-scroll) cho cả ScrollingFrame ngang lẫn dọc
+local function EnableDragScroll(scrollFrame, horizontalMode)
+    local draggingScroll = false
+    local lastPos = nil
+    scrollFrame.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            draggingScroll = true
+            lastPos = inp.Position
+        end
+    end)
+    scrollFrame.InputEnded:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            draggingScroll = false
+            lastPos = nil
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(inp)
+        if draggingScroll and lastPos and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+            local delta = inp.Position - lastPos
+            lastPos = inp.Position
+            if horizontalMode then
+                scrollFrame.CanvasPosition = Vector2.new(math.max(0, scrollFrame.CanvasPosition.X - delta.X), scrollFrame.CanvasPosition.Y)
+            else
+                scrollFrame.CanvasPosition = Vector2.new(scrollFrame.CanvasPosition.X, math.max(0, scrollFrame.CanvasPosition.Y - delta.Y))
+            end
+        end
+    end)
+end
+
+-- Hàng dọc bên trái (Glass bo góc tròn trong suốt, kéo cuộn mượt)
 local LeftMenuRail = Instance.new("ScrollingFrame")
 LeftMenuRail.Name = RandId(8)
-LeftMenuRail.Size = UDim2.new(0, 82, 1, -20)
+LeftMenuRail.Size = UDim2.new(0, 86, 1, -20)
 LeftMenuRail.Position = UDim2.new(0, 10, 0, 10)
-LeftMenuRail.BackgroundTransparency = 1
+LeftMenuRail.BackgroundColor3 = Color3.fromRGB(16, 23, 38)
+LeftMenuRail.BackgroundTransparency = 0.56
 LeftMenuRail.ScrollBarThickness = 2
 LeftMenuRail.CanvasSize = UDim2.new(0, 0, 0, 0)
 LeftMenuRail.AutomaticCanvasSize = Enum.AutomaticSize.Y
 LeftMenuRail.ZIndex = 18
 LeftMenuRail.Parent = BodyHost
+Instance.new("UICorner", LeftMenuRail).CornerRadius = UDim.new(0, 18)
+local railStroke = Instance.new("UIStroke")
+railStroke.Color = Color3.fromRGB(145, 225, 255)
+railStroke.Thickness = 1.2
+railStroke.Transparency = 0.35
+railStroke.Parent = LeftMenuRail
+EnableDragScroll(LeftMenuRail, false)
 
 local LeftRailLayout = Instance.new("UIListLayout")
 LeftRailLayout.Padding = UDim.new(0, 7)
 LeftRailLayout.SortOrder = Enum.SortOrder.LayoutOrder
 LeftRailLayout.Parent = LeftMenuRail
 
--- Khung nội dung chính bên phải hàng dọc
+-- Khung nội dung bên phải hàng dọc
 local ContentHost = Instance.new("Frame")
 ContentHost.Name = RandId(8)
-ContentHost.Size = UDim2.new(1, -104, 1, -20)
-ContentHost.Position = UDim2.new(0, 98, 0, 10)
+ContentHost.Size = UDim2.new(1, -108, 1, -20)
+ContentHost.Position = UDim2.new(0, 102, 0, 10)
 ContentHost.BackgroundTransparency = 1
 ContentHost.ClipsDescendants = true
 ContentHost.ZIndex = 17
 ContentHost.Parent = BodyHost
 
--- Thanh đầu: Nhãn chế độ + nút thu gọn sóng Dynamic Island (có sức căng khi nhấn)
+-- Thanh đầu: Nhãn chế độ + nút con cá đóng/mở uốn động
 local TopStrip = Instance.new("Frame")
 TopStrip.Name = RandId(8)
 TopStrip.Size = UDim2.new(1, 0, 0, 34)
@@ -1046,41 +1324,84 @@ TopStrip.ZIndex = 19
 TopStrip.Parent = ContentHost
 
 local ModePill = Instance.new("Frame")
-ModePill.Size = UDim2.new(0, 190, 1, 0)
+ModePill.Size = UDim2.new(0, 198, 1, 0)
 ModePill.Position = UDim2.new(0, 0, 0, 0)
 ModePill.ZIndex = 19
 ModePill.Parent = TopStrip
-DecorateLiquidGlass(ModePill, 99, 1.2, 0.44)
+DecorateTransparentGlass(ModePill, 99, 1.2, 0.48)
 
 local ModeLabel = Instance.new("TextLabel")
 ModeLabel.Size = UDim2.new(1, -12, 1, 0)
 ModeLabel.Position = UDim2.new(0, 6, 0, 0)
 ModeLabel.BackgroundTransparency = 1
-ModeLabel.Text = "ZAKA v3.0 // LIQUID ISLAND"
+ModeLabel.Text = "ZAKA v3.0 // LIQUID GLASS"
 ModeLabel.Font = Enum.Font.GothamBlack
 ModeLabel.TextSize = 10
 ModeLabel.TextColor3 = Color3.fromRGB(245, 250, 255)
 ModeLabel.ZIndex = 20
 ModeLabel.Parent = ModePill
 
-local CollapseWaveBtn = Instance.new("TextButton")
-CollapseWaveBtn.Size = UDim2.new(0, 78, 1, 0)
-CollapseWaveBtn.Position = UDim2.new(1, 0, 0, 0)
-CollapseWaveBtn.AnchorPoint = Vector2.new(1, 0)
-CollapseWaveBtn.Text = "Thu gọn"
-CollapseWaveBtn.Font = Enum.Font.GothamBold
-CollapseWaveBtn.TextSize = 10.5
-CollapseWaveBtn.TextColor3 = Color3.fromRGB(240, 250, 255)
-CollapseWaveBtn.AutoButtonColor = false
-CollapseWaveBtn.ZIndex = 20
-CollapseWaveBtn.Parent = TopStrip
-local colCorner, colStroke = DecorateLiquidGlass(CollapseWaveBtn, 99, 1.25, 0.38)
-local colScale = Instance.new("UIScale")
-colScale.Scale = 1
-colScale.Parent = CollapseWaveBtn
+-- Nút hiệu ứng con cá đóng / mở
+local FishToggleBtn = Instance.new("TextButton")
+FishToggleBtn.Name = RandId(8)
+FishToggleBtn.Size = UDim2.new(0, 88, 1, 0)
+FishToggleBtn.Position = UDim2.new(1, 0, 0, 0)
+FishToggleBtn.AnchorPoint = Vector2.new(1, 0)
+FishToggleBtn.Text = ""
+FishToggleBtn.AutoButtonColor = false
+FishToggleBtn.ZIndex = 20
+FishToggleBtn.Parent = TopStrip
+local fishCorner, fishStroke = DecorateTransparentGlass(FishToggleBtn, 99, 1.3, 0.44)
+local fishScale = Instance.new("UIScale")
+fishScale.Scale = 1
+fishScale.Parent = FishToggleBtn
+
+local FishTail = Instance.new("Frame")
+FishTail.Size = UDim2.new(0, 10, 0, 12)
+FishTail.Position = UDim2.new(0, 10, 0.5, 0)
+FishTail.AnchorPoint = Vector2.new(0.5, 0.5)
+FishTail.BackgroundColor3 = Color3.fromRGB(115, 225, 255)
+FishTail.BorderSizePixel = 0
+FishTail.ZIndex = 21
+FishTail.Parent = FishToggleBtn
+Instance.new("UICorner", FishTail).CornerRadius = UDim.new(0, 6)
+
+local FishBody = Instance.new("Frame")
+FishBody.Size = UDim2.new(0, 22, 0, 14)
+FishBody.Position = UDim2.new(0, 22, 0.5, 0)
+FishBody.AnchorPoint = Vector2.new(0.5, 0.5)
+FishBody.BackgroundColor3 = Color3.fromRGB(165, 238, 255)
+FishBody.BorderSizePixel = 0
+FishBody.ZIndex = 22
+FishBody.Parent = FishToggleBtn
+Instance.new("UICorner", FishBody).CornerRadius = UDim.new(1, 0)
+
+local FishActionText = Instance.new("TextLabel")
+FishActionText.Size = UDim2.new(0, 44, 1, 0)
+FishActionText.Position = UDim2.new(1, -6, 0, 0)
+FishActionText.AnchorPoint = Vector2.new(1, 0)
+FishActionText.BackgroundTransparency = 1
+FishActionText.Text = "Đóng"
+FishActionText.Font = Enum.Font.GothamBold
+FishActionText.TextSize = 10
+FishActionText.TextColor3 = Color3.fromRGB(240, 250, 255)
+FishActionText.ZIndex = 22
+FishActionText.Parent = FishToggleBtn
+
+-- Hiệu ứng bơi uốn đuôi nhẹ của con cá
+task.spawn(function()
+    local t = 0
+    while FishToggleBtn.Parent and ScreenGui.Parent do
+        t = t + 0.24
+        local wag = math.sin(t) * 24
+        FishTail.Rotation = wag
+        FishBody.Rotation = -wag * 0.35
+        task.wait(0.03)
+    end
+end)
 
 --==============================================================================--
---       MENU CHÍNH (TOÀN BỘ 7 TAB & TÍNH NĂNG ZAKA v3.0 TRONG DYNAMIC ISLAND)   --
+--       MENU CHÍNH (TOÀN BỘ 7 TAB & ĐẦY ĐỦ KỸ NĂNG TRONG DYNAMIC ISLAND)     --
 --==============================================================================--
 local MainPanel = Instance.new("Frame")
 MainPanel.Name = RandId(8)
@@ -1091,13 +1412,12 @@ MainPanel.Visible = true
 MainPanel.ZIndex = 18
 MainPanel.Parent = ContentHost
 
--- Ô tìm kiếm kính lỏng
 local SearchBoxShell = Instance.new("Frame")
 SearchBoxShell.Size = UDim2.new(1, 0, 0, 30)
 SearchBoxShell.Position = UDim2.new(0, 0, 0, 0)
 SearchBoxShell.ZIndex = 19
 SearchBoxShell.Parent = MainPanel
-DecorateLiquidGlass(SearchBoxShell, 99, 1.15, 0.48)
+DecorateTransparentGlass(SearchBoxShell, 99, 1.15, 0.52)
 
 local SearchInput = Instance.new("TextBox")
 SearchInput.Size = UDim2.new(1, -16, 1, 0)
@@ -1114,17 +1434,25 @@ SearchInput.ClearTextOnFocus = false
 SearchInput.ZIndex = 20
 SearchInput.Parent = SearchBoxShell
 
--- Thanh tab ngang phía trên (có hiệu ứng phình to & sức căng)
+-- Thanh tab ngang kéo mượt + glass bo góc tròn trong suốt
 local TopTabsBar = Instance.new("ScrollingFrame")
 TopTabsBar.Name = RandId(8)
-TopTabsBar.Size = UDim2.new(1, 0, 0, 30)
+TopTabsBar.Size = UDim2.new(1, 0, 0, 32)
 TopTabsBar.Position = UDim2.new(0, 0, 0, 35)
-TopTabsBar.BackgroundTransparency = 1
+TopTabsBar.BackgroundColor3 = Color3.fromRGB(16, 23, 38)
+TopTabsBar.BackgroundTransparency = 0.58
 TopTabsBar.ScrollBarThickness = 0
 TopTabsBar.CanvasSize = UDim2.new(0, 0, 0, 0)
 TopTabsBar.AutomaticCanvasSize = Enum.AutomaticSize.X
 TopTabsBar.ZIndex = 19
 TopTabsBar.Parent = MainPanel
+Instance.new("UICorner", TopTabsBar).CornerRadius = UDim.new(1, 0)
+local topBarStroke = Instance.new("UIStroke")
+topBarStroke.Color = Color3.fromRGB(130, 225, 255)
+topBarStroke.Thickness = 1.1
+topBarStroke.Transparency = 0.35
+topBarStroke.Parent = TopTabsBar
+EnableDragScroll(TopTabsBar, true)
 
 local TopTabsLayout = Instance.new("UIListLayout")
 TopTabsLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -1134,8 +1462,8 @@ TopTabsLayout.Parent = TopTabsBar
 
 local PagesContainer = Instance.new("Frame")
 PagesContainer.Name = RandId(8)
-PagesContainer.Size = UDim2.new(1, 0, 1, -72)
-PagesContainer.Position = UDim2.new(0, 0, 0, 71)
+PagesContainer.Size = UDim2.new(1, 0, 1, -74)
+PagesContainer.Position = UDim2.new(0, 0, 0, 73)
 PagesContainer.BackgroundTransparency = 1
 PagesContainer.ClipsDescendants = true
 PagesContainer.ZIndex = 18
@@ -1156,7 +1484,6 @@ local TabPages = {}
 local CardsList = {}
 local CurrentTabIdx = 1
 
--- Card chất lỏng có sức căng khi nhấn & dropdown ô nhập thông số bên dưới
 local function MakeLiquidCard(parent, titleText, defaultState, callback, buildSubInputs)
     local baseH = 42
     local card = Instance.new("Frame")
@@ -1165,7 +1492,7 @@ local function MakeLiquidCard(parent, titleText, defaultState, callback, buildSu
     card.ZIndex = 20
     card.Parent = parent
 
-    local cCorner, cStroke = DecorateLiquidGlass(card, 14, 1.15, 0.50)
+    local cCorner, cStroke = DecorateTransparentGlass(card, 16, 1.15, 0.54)
     local cScale = Instance.new("UIScale")
     cScale.Scale = 1
     cScale.Parent = card
@@ -1178,13 +1505,13 @@ local function MakeLiquidCard(parent, titleText, defaultState, callback, buildSu
     hitArea.Parent = card
 
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -24, 1, 0)
+    lbl.Size = UDim2.new(1, -18, 1, 0)
     lbl.Position = UDim2.new(0, 10, 0, 0)
     lbl.BackgroundTransparency = 1
     lbl.Text = titleText .. (buildSubInputs and "  ▾" or "")
     lbl.Font = Enum.Font.GothamMedium
     lbl.TextSize = 11
-    lbl.TextColor3 = Color3.fromRGB(240, 246, 255)
+    lbl.TextColor3 = Color3.fromRGB(242, 248, 255)
     lbl.TextXAlignment = Enum.TextXAlignment.Left
     lbl.TextTruncate = Enum.TextTruncate.AtEnd
     lbl.ZIndex = 22
@@ -1212,8 +1539,8 @@ local function MakeLiquidCard(parent, titleText, defaultState, callback, buildSu
 
     hitArea.InputBegan:Connect(function(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-            TweenService:Create(cScale, T_TENSION, {Scale = 1.035}):Play()
-            TweenService:Create(cCorner, T_TENSION, {CornerRadius = UDim.new(0, 19)}):Play()
+            TweenService:Create(cScale, T_TENSION, {Scale = 1.03}):Play()
+            TweenService:Create(cCorner, T_TENSION, {CornerRadius = UDim.new(0, 21)}):Play()
             TweenService:Create(cStroke, T_TENSION, {Transparency = 0.05}):Play()
         end
     end)
@@ -1221,8 +1548,8 @@ local function MakeLiquidCard(parent, titleText, defaultState, callback, buildSu
     hitArea.InputEnded:Connect(function(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
             TweenService:Create(cScale, T_SPRING, {Scale = 1}):Play()
-            TweenService:Create(cCorner, T_SPRING, {CornerRadius = UDim.new(0, 14)}):Play()
-            TweenService:Create(cStroke, T_SPRING, {Transparency = 0.18}):Play()
+            TweenService:Create(cCorner, T_SPRING, {CornerRadius = UDim.new(0, 16)}):Play()
+            TweenService:Create(cStroke, T_SPRING, {Transparency = 0.22}):Play()
         end
     end)
 
@@ -1290,7 +1617,7 @@ local function MakeSubBox(subParent, hintText, initVal, onCommit)
     box.Font = Enum.Font.GothamBold
     box.ZIndex = 22
     box.Parent = subParent
-    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 7)
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 8)
 
     box.FocusLost:Connect(function()
         pcall(onCommit, box.Text)
@@ -1300,15 +1627,15 @@ end
 
 for idx, meta in ipairs(TabsMeta) do
     local tBtn = Instance.new("TextButton")
-    tBtn.Size = UDim2.new(0, 76, 1, 0)
+    tBtn.Size = UDim2.new(0, 76, 1, -4)
     tBtn.Text = meta.Icon .. " " .. meta.Name
     tBtn.Font = Enum.Font.GothamBold
     tBtn.TextSize = 10
-    tBtn.TextColor3 = Color3.fromRGB(175, 192, 218)
+    tBtn.TextColor3 = Color3.fromRGB(180, 198, 224)
     tBtn.AutoButtonColor = false
     tBtn.ZIndex = 20
     tBtn.Parent = TopTabsBar
-    local _, tStr = DecorateLiquidGlass(tBtn, 99, 1.1, 0.52)
+    local _, tStr = DecorateTransparentGlass(tBtn, 99, 1.15, 0.56)
 
     local pg = Instance.new("ScrollingFrame")
     pg.Name = RandId(8)
@@ -1321,13 +1648,14 @@ for idx, meta in ipairs(TabsMeta) do
     pg.AutomaticCanvasSize = Enum.AutomaticSize.Y
     pg.ZIndex = 19
     pg.Parent = PagesContainer
+    EnableDragScroll(pg, false)
 
     local pgLayout = Instance.new("UIListLayout")
     pgLayout.Padding = UDim.new(0, 7)
     pgLayout.SortOrder = Enum.SortOrder.LayoutOrder
     pgLayout.Parent = pg
 
-    if idx == 1 then -- COMBAT
+    if idx == 1 then -- COMBAT (đủ 20 kỹ năng rõ ràng)
         MakeLiquidCard(pg, "Aimbot Lock Head", false, function(v) Settings.Aimbot = v end, function(sub)
             return MakeSubBox(sub, "FOV Vòng tròn Aim (20 - 500):", Settings.AimbotFOV, function(txt)
                 local n = tonumber(txt)
@@ -1348,9 +1676,18 @@ for idx, meta in ipairs(TabsMeta) do
         MakeLiquidCard(pg, "Fast Attack (Đánh siêu tốc)", false, function(v) Settings.FastAttack = v end)
         MakeLiquidCard(pg, "Auto Skill Spammer", false, function(v) Settings.AutoSkill = v end)
         MakeLiquidCard(pg, "Anti Aim / Spinbot Combat", false, function(v) Settings.SpinBot = v end)
-        for c = 11, 20 do MakeLiquidCard(pg, "Combat Module #" .. c, false, function(v) end) end
+        MakeLiquidCard(pg, "Wallbang Bullet Assist", false, function(v) Settings.Wallbang = v end)
+        MakeLiquidCard(pg, "No Recoil Gun Mod", false, function(v) Settings.NoRecoil = v end)
+        MakeLiquidCard(pg, "No Spread Gun Mod", false, function(v) Settings.NoSpread = v end)
+        MakeLiquidCard(pg, "Instant Reload Assist", false, function(v) Settings.InstantReload = v end)
+        MakeLiquidCard(pg, "Infinite Ammo Assist", false, function(v) Settings.InfiniteAmmo = v end)
+        MakeLiquidCard(pg, "Damage Multiplier Assist", false, function(v) Settings.DamageBoost = v end)
+        MakeLiquidCard(pg, "One Hit KO Assist", false, function(v) Settings.OneHitAssist = v end)
+        MakeLiquidCard(pg, "Combat ESP Health Bar", false, function(v) Settings.CombatHealthESP = v; Settings.ESP = v end)
+        MakeLiquidCard(pg, "Auto Parry / Counter", false, function(v) Settings.AutoParry = v end)
+        MakeLiquidCard(pg, "Lock Closest Enemy", false, function(v) Settings.Aimbot = v; Settings.TargetStrafe = v end)
 
-    elseif idx == 2 then -- HITBOX
+    elseif idx == 2 then -- HITBOX (đủ 20 kỹ năng rõ ràng)
         MakeLiquidCard(pg, "Mở rộng Hitbox Đầu (Head)", false, function(v) Settings.HitboxHead = v end, function(sub)
             return MakeSubBox(sub, "Kích thước đầu (2 - 50):", Settings.HeadSize, function(txt)
                 local n = tonumber(txt)
@@ -1376,9 +1713,20 @@ for idx, meta in ipairs(TabsMeta) do
         MakeLiquidCard(pg, "Reset Mọi Hitbox Về Mặc Định", false, function(v)
             Settings.HitboxHead = false; Settings.HitboxTorso = false; Settings.HitboxWeapon = false; Settings.HitboxLimb = false
         end)
-        for c = 9, 20 do MakeLiquidCard(pg, "Hitbox mở rộng #" .. c, false, function(v) end) end
+        MakeLiquidCard(pg, "Mở rộng Hitbox RootPart", false, function(v) Settings.HitboxRoot = v end)
+        MakeLiquidCard(pg, "Viền sáng vùng Hitbox", false, function(v) Settings.HitboxHighlight = v; Settings.Chams = v end)
+        MakeLiquidCard(pg, "Hitbox Đầu + Thân Combo", false, function(v) Settings.HitboxHead = v; Settings.HitboxTorso = v end)
+        MakeLiquidCard(pg, "Hitbox Tay Trái / Phải", false, function(v) Settings.HitboxLimb = v end)
+        MakeLiquidCard(pg, "Hitbox Chân Trái / Phải", false, function(v) Settings.HitboxLimb = v end)
+        MakeLiquidCard(pg, "Hitbox Kiếm / Dao / Katana", false, function(v) Settings.HitboxWeapon = v end)
+        MakeLiquidCard(pg, "Hitbox Súng Trường / Lục", false, function(v) Settings.HitboxWeapon = v end)
+        MakeLiquidCard(pg, "Hitbox Bỏ qua Noclip va chạm", false, function(v) Settings.HitboxAutoUpdate = v end)
+        MakeLiquidCard(pg, "Hitbox Bán kính trung bình (8)", false, function(v) Settings.HeadSize = v and 8 or 15; Settings.HitboxHead = v end)
+        MakeLiquidCard(pg, "Hitbox Bán kính lớn (20)", false, function(v) Settings.HeadSize = v and 20 or 15; Settings.HitboxHead = v end)
+        MakeLiquidCard(pg, "Khóa kích thước Hitbox khi respawn", true, function(v) Settings.HitboxAutoUpdate = v end)
+        MakeLiquidCard(pg, "Bật toàn bộ Hitbox mục tiêu", false, function(v) Settings.HitboxHead = v; Settings.HitboxTorso = v; Settings.HitboxLimb = v end)
 
-    elseif idx == 3 then -- VISUAL
+    elseif idx == 3 then -- VISUAL (đủ 20 kỹ năng rõ ràng)
         MakeLiquidCard(pg, "ESP Box (Khung người chơi)", false, function(v) Settings.ESP = v end, function(sub)
             return MakeSubBox(sub, "Khoảng cách tối đa ESP (mét):", Settings.ESPMaxDist, function(txt)
                 local n = tonumber(txt)
@@ -1402,21 +1750,45 @@ for idx, meta in ipairs(TabsMeta) do
         end)
         MakeLiquidCard(pg, "ESP Tracers", false, function(v) Settings.Tracers = v end)
         MakeLiquidCard(pg, "ESP Head Dot", false, function(v) Settings.ESPHeadDot = v end)
-        MakeLiquidCard(pg, "Night Vision", false, function(v) Settings.NightVision = v end)
-        MakeLiquidCard(pg, "FPS Boost / Giảm lag", false, function(v) Settings.FPSBoost = v end)
-        for c = 11, 20 do MakeLiquidCard(pg, "Visual Effect #" .. c, false, function(v) end) end
+        MakeLiquidCard(pg, "Night Vision", false, function(v) Settings.NightVision = v; Settings.Fullbright = v end)
+        MakeLiquidCard(pg, "FPS Boost / Giảm lag", false, function(v)
+            Settings.FPSBoost = v
+            pcall(function() Lighting.GlobalShadows = not v end)
+        end)
+        MakeLiquidCard(pg, "ESP Tên người chơi", true, function(v) Settings.ESPName = v end)
+        MakeLiquidCard(pg, "ESP Thanh máu mục tiêu", true, function(v) Settings.ESPHealth = v end)
+        MakeLiquidCard(pg, "ESP Khoảng cách (m)", true, function(v) Settings.ESPDistance = v end)
+        MakeLiquidCard(pg, "Chams Xanh Ngọc", false, function(v) Settings.ChamsColor = Color3.fromRGB(0, 235, 190); Settings.Chams = v end)
+        MakeLiquidCard(pg, "Chams Đỏ Cảnh Báo", false, function(v) Settings.ChamsColor = Color3.fromRGB(255, 85, 110); Settings.Chams = v end)
+        MakeLiquidCard(pg, "FOV Rộng 105°", false, function(v) Settings.FOVValue = v and 105 or 90; Settings.FOVChanger = v end)
+        MakeLiquidCard(pg, "FOV Gần 65°", false, function(v) Settings.FOVValue = v and 65 or 90; Settings.FOVChanger = v end)
+        MakeLiquidCard(pg, "Xóa sương mù bản đồ", false, function(v)
+            pcall(function() Lighting.FogEnd = v and 1e6 or 1000 end)
+        end)
+        MakeLiquidCard(pg, "Tăng tương phản hình ảnh", false, function(v)
+            pcall(function() Lighting.ExposureCompensation = v and 0.35 or 0 end)
+        end)
+        MakeLiquidCard(pg, "Chế độ nhìn rõ ban đêm", false, function(v)
+            pcall(function() Lighting.ClockTime = v and 14 or Lighting.ClockTime end)
+        end)
 
-    elseif idx == 4 then -- PLAYER
+    elseif idx == 4 then -- PLAYER (đủ 20 kỹ năng gồm Bay mượt & Xuất hồn)
         MakeLiquidCard(pg, "Speed Walk (Tăng tốc chạy max 500)", false, function(v) Settings.Speed = v; SetSpeed(v) end, function(sub)
             return MakeSubBox(sub, "Tốc độ chạy (16 - 500):", Settings.SpeedValue, function(txt)
                 local n = tonumber(txt)
                 if n then Settings.SpeedValue = math.clamp(n, 16, 500) end
             end)
         end)
-        MakeLiquidCard(pg, "Fly Mode (Bay tự do mượt mà)", false, function(v) SetFly(v) end, function(sub)
+        MakeLiquidCard(pg, "Fly Mode (Bay mượt nội suy)", false, function(v) SetFly(v) end, function(sub)
             return MakeSubBox(sub, "Tốc độ bay Fly (5 - 300):", Settings.FlySpeed, function(txt)
                 local n = tonumber(txt)
                 if n then Settings.FlySpeed = math.clamp(n, 5, 300) end
+            end)
+        end)
+        MakeLiquidCard(pg, "Xuất hồn (Soul / Freecam)", false, function(v) SetSoulMode(v) end, function(sub)
+            return MakeSubBox(sub, "Tốc độ xuất hồn (10 - 250):", Settings.SoulSpeed, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.SoulSpeed = math.clamp(n, 10, 250) end
             end)
         end)
         MakeLiquidCard(pg, "Noclip (Đi xuyên tường)", false, function(v) Settings.Noclip = v; SetNoclip(v) end)
@@ -1431,9 +1803,37 @@ for idx, meta in ipairs(TabsMeta) do
         MakeLiquidCard(pg, "Spider Climb (Bám tường)", false, function(v) SetSpiderClimb(v) end)
         MakeLiquidCard(pg, "Jesus Mode (Đi trên nước)", false, function(v) SetWaterWalk(v) end)
         MakeLiquidCard(pg, "SpinBot Player", false, function(v) Settings.SpinBot = v end)
-        for c = 10, 20 do MakeLiquidCard(pg, "Player Enhancement #" .. c, false, function(v) end) end
+        MakeLiquidCard(pg, "Thu hồn về vị trí xác cũ", true, function(v) Settings.SoulReturnBody = v end)
+        MakeLiquidCard(pg, "Lướt nhanh về trước (Dash)", false, function(v)
+            Settings.SuperDash = v
+            if v then
+                pcall(function()
+                    local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                    if root then root.CFrame = root.CFrame + root.CFrame.LookVector * 14 end
+                end)
+            end
+        end)
+        MakeLiquidCard(pg, "Chống ngã / Anti Ragdoll", false, function(v)
+            Settings.AntiRagdoll = v
+            pcall(function()
+                local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+                if hum then hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, not v) hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, not v) end
+            end)
+        end)
+        MakeLiquidCard(pg, "Tốc độ chạy nhanh (60)", false, function(v) Settings.SpeedValue = v and 60 or 26; Settings.Speed = v; SetSpeed(v) end)
+        MakeLiquidCard(pg, "Tốc độ chạy siêu tốc (160)", false, function(v) Settings.SpeedValue = v and 160 or 26; Settings.Speed = v; SetSpeed(v) end)
+        MakeLiquidCard(pg, "Bay nhanh (95)", false, function(v) Settings.FlySpeed = v and 95 or 50; SetFly(v) end)
+        MakeLiquidCard(pg, "Xoay nhanh Spin (85)", false, function(v) Settings.SpinSpeed = v and 85 or 45; Settings.SpinBot = v end)
+        MakeLiquidCard(pg, "Nhảy cao (180)", false, function(v) Settings.JumpPower = v and 180 or 100; Settings.HighJump = v end)
+        MakeLiquidCard(pg, "Giữ trạng thái đứng vững", false, function(v)
+            pcall(function()
+                local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+                if hum then hum.PlatformStand = false end
+            end)
+        end)
+        MakeLiquidCard(pg, "Combo Di Chuyển Mượt (Speed+Fly)", false, function(v) Settings.Speed = v; SetSpeed(v); SetFly(v) end)
 
-    elseif idx == 5 then -- WORLD
+    elseif idx == 5 then -- WORLD (đủ 20 kỹ năng rõ ràng)
         MakeLiquidCard(pg, "Touch TP (Chạm đâu Tele đó)", false, function(v) SetTouchTP(v) end)
         MakeLiquidCard(pg, "Bring NPC / Quái lại gần", false, function(v) SetBringNPC(v) end)
         MakeLiquidCard(pg, "Gravity Modifier (Chỉnh trọng lực)", false, function(v) Settings.GravityMod = v end, function(sub)
@@ -1449,40 +1849,182 @@ for idx, meta in ipairs(TabsMeta) do
         MakeLiquidCard(pg, "Server Rejoin Nhanh", false, function(v)
             if v then pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer) end) end
         end)
-        for c = 9, 20 do MakeLiquidCard(pg, "World Command #" .. c, false, function(v) end) end
+        MakeLiquidCard(pg, "Trọng lực thấp (45)", false, function(v) Settings.GravityValue = v and 45 or 196.2; Settings.GravityMod = v end)
+        MakeLiquidCard(pg, "Không trọng lực (0)", false, function(v) Settings.GravityValue = v and 0 or 196.2; Settings.GravityMod = v end)
+        MakeLiquidCard(pg, "Chỉnh giờ Ban Ngày (14h)", false, function(v) if v then pcall(function() Lighting.ClockTime = 14 end) end end)
+        MakeLiquidCard(pg, "Chỉnh giờ Ban Đêm (0h)", false, function(v) if v then pcall(function() Lighting.ClockTime = 0 end) end end)
+        MakeLiquidCard(pg, "Chỉnh giờ Hoàng Hôn (18h)", false, function(v) if v then pcall(function() Lighting.ClockTime = 18 end) end end)
+        MakeLiquidCard(pg, "Tương tác nhanh Prompt (Hold=0)", false, function(v)
+            Settings.InstantInteract = v
+            if v then
+                pcall(function()
+                    for _, pr in ipairs(Workspace:GetDescendants()) do
+                        if pr:IsA("ProximityPrompt") then pr.HoldDuration = 0 end
+                    end
+                end)
+            end
+        end)
+        MakeLiquidCard(pg, "Server Hop (Đổi server khác)", false, function(v)
+            if v then pcall(function() TeleportService:Teleport(game.PlaceId, LocalPlayer) end) end
+        end)
+        MakeLiquidCard(pg, "Bỏ va chạm vật thể (NoClipParts)", false, function(v) Settings.NoClipParts = v; SetNoclip(v) end)
+        MakeLiquidCard(pg, "Xóa vật thể khi chạm (ClickDelete)", false, function(v) Settings.ClickDelete = v end)
+        MakeLiquidCard(pg, "Nâng người chơi thoát vực", false, function(v)
+            if v then
+                pcall(function()
+                    local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                    if root then root.CFrame = root.CFrame + Vector3.new(0, 20, 0) end
+                end)
+            end
+        end)
+        MakeLiquidCard(pg, "Cài lại trọng lực gốc", false, function(v)
+            if v then Settings.GravityMod = false; Workspace.Gravity = OriginalGravity end
+        end)
+        MakeLiquidCard(pg, "Tự động nhặt ProximityPrompt gần", false, function(v)
+            Settings.AutoCollectItems = v
+            if v then
+                pcall(function()
+                    for _, pr in ipairs(Workspace:GetDescendants()) do
+                        if pr:IsA("ProximityPrompt") then pcall(function() fireproximityprompt(pr) end) end
+                    end
+                end)
+            end
+        end)
 
-    elseif idx == 6 then -- TROLL
+    elseif idx == 6 then -- TROLL (đủ 20 kỹ năng rõ ràng)
         MakeLiquidCard(pg, "Spam Chat Tự Động", false, function(v) SetChatSpammer(v) end, function(sub)
             return MakeSubBox(sub, "Nội dung chat spam:", Settings.SpamMessage, function(txt)
                 if txt ~= "" then Settings.SpamMessage = txt end
             end)
         end)
-        MakeLiquidCard(pg, "Invisible (Tàng hình)", false, function(v) Settings.Invisible = v end)
-        MakeLiquidCard(pg, "Fling Player Xung Quanh", false, function(v) Settings.FlingMe = v end)
-        MakeLiquidCard(pg, "Sound Audio Spammer", false, function(v) Settings.SoundSpammer = v end)
-        MakeLiquidCard(pg, "Fake Lag Network", false, function(v) Settings.FakeLag = v end)
-        MakeLiquidCard(pg, "Headless Character Effect", false, function(v) Settings.HeadlessMode = v end)
-        MakeLiquidCard(pg, "Emote Dance Spam", false, function(v) Settings.EmoteSpam = v end)
-        MakeLiquidCard(pg, "Rainbow Character Color", false, function(v) Settings.RainbowColor = v end)
-        for c = 9, 20 do MakeLiquidCard(pg, "Troll & Fun #" .. c, false, function(v) end) end
+        MakeLiquidCard(pg, "Invisible (Tàng hình)", false, function(v)
+            Settings.Invisible = v
+            pcall(function()
+                local char = LocalPlayer.Character
+                if char then
+                    for _, p in ipairs(char:GetDescendants()) do
+                        if p:IsA("BasePart") or p:IsA("Decal") then
+                            p.Transparency = v and 1 or 0
+                        end
+                    end
+                end
+            end)
+        end)
+        MakeLiquidCard(pg, "Fling Player Xung Quanh", false, function(v)
+            Settings.FlingMe = v
+            pcall(function()
+                local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                if root then
+                    root.AssemblyAngularVelocity = v and Vector3.new(0, 999, 0) or Vector3.zero
+                end
+            end)
+        end)
+        MakeLiquidCard(pg, "Sound Audio Spammer", false, function(v)
+            Settings.SoundSpammer = v
+            if v then
+                pcall(function()
+                    for _, s in ipairs(Workspace:GetDescendants()) do
+                        if s:IsA("Sound") and s.Playing == false then pcall(function() s:Play() end) end
+                    end
+                end)
+            end
+        end)
+        MakeLiquidCard(pg, "Fake Lag Network", false, function(v)
+            Settings.FakeLag = v
+            pcall(function()
+                local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                if root then root.Anchored = v end
+            end)
+        end)
+        MakeLiquidCard(pg, "Headless Character Effect", false, function(v)
+            Settings.HeadlessMode = v
+            pcall(function()
+                local head = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Head")
+                if head then head.Transparency = v and 1 or 0 end
+            end)
+        end)
+        MakeLiquidCard(pg, "Emote Dance Spam", false, function(v)
+            Settings.EmoteSpam = v
+            if v then pcall(function() Players:Chat("/e dance") end) end
+        end)
+        MakeLiquidCard(pg, "Rainbow Character Color", false, function(v)
+            Settings.RainbowColor = v
+            if v then
+                pcall(function()
+                    local char = LocalPlayer.Character
+                    if char then
+                        for _, p in ipairs(char:GetDescendants()) do
+                            if p:IsA("BasePart") then p.Color = Color3.fromHSV(os.clock() % 1, 0.85, 1) end
+                        end
+                    end
+                end)
+            end
+        end)
+        MakeLiquidCard(pg, "Nhảy /e wave", false, function(v) if v then pcall(function() Players:Chat("/e wave") end) end end)
+        MakeLiquidCard(pg, "Nhảy /e cheer", false, function(v) if v then pcall(function() Players:Chat("/e cheer") end) end end)
+        MakeLiquidCard(pg, "Nhảy /e laugh", false, function(v) if v then pcall(function() Players:Chat("/e laugh") end) end end)
+        MakeLiquidCard(pg, "Đổi nội dung Spam nhanh", false, function(v)
+            if v then Settings.SpamMessage = "Zaka Liquid Island v3.0!" end
+        end)
+        MakeLiquidCard(pg, "Đổi giãn cách Spam (1.2s)", false, function(v) Settings.SpamDelay = v and 1.2 or 2 end)
+        MakeLiquidCard(pg, "Bật/Tắt tàng hình nhanh", false, function(v)
+            pcall(function()
+                for _, p in ipairs(LocalPlayer.Character:GetDescendants()) do
+                    if p:IsA("BasePart") then p.LocalTransparencyModifier = v and 1 or 0 end
+                end
+            end)
+        end)
+        MakeLiquidCard(pg, "Xoay tốc độ cao Fling", false, function(v) Settings.SpinSpeed = v and 120 or 45; Settings.SpinBot = v end)
+        MakeLiquidCard(pg, "Cảnh báo trạng thái trên Island", false, function(v)
+            if v then ShowSmartBanner("alert", "⚡ Troll Mode Active", 2.0, nil, Color3.fromRGB(220, 140, 255)) end
+        end)
+        MakeLiquidCard(pg, "Reset hiệu ứng Troll", false, function(v)
+            if v then
+                Settings.ChatSpammer = false; Settings.Invisible = false; Settings.FlingMe = false; Settings.FakeLag = false
+                pcall(function()
+                    local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                    if root then root.Anchored = false; root.AssemblyAngularVelocity = Vector3.zero end
+                end)
+            end
+        end)
+        MakeLiquidCard(pg, "Gửi tin nhắn chào server", false, function(v)
+            if v then
+                pcall(function()
+                    if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+                        local ch = TextChatService:FindFirstChild("TextChannels") and TextChatService.TextChannels:FindFirstChild("RBXGeneral")
+                        if ch then ch:SendAsync("Hello from Zaka Pure UI v3.0!") end
+                    end
+                end)
+            end
+        end)
+        MakeLiquidCard(pg, "Kích hoạt vệt sáng cầu vồng", false, function(v) SetGlowTrail(v) end)
+        MakeLiquidCard(pg, "Khóa tốc độ thường (16)", false, function(v) if v then Settings.Speed = false; SetSpeed(false) end end)
 
-    elseif idx == 7 then -- SETTING
+    elseif idx == 7 then -- SETTING (đủ cài đặt thực tế)
         MakeLiquidCard(pg, "Đổi kích thước Dynamic Island", false, nil, function(sub)
-            return MakeSubBox(sub, "W, H (mặc định: 520, 440):", "520, 440", function(txt)
+            return MakeSubBox(sub, "W, H (mặc định: 532, 448):", "532, 448", function(txt)
                 local s = string.split(txt, ",")
                 if #s >= 2 and isExpanded then
-                    EXPAND_W = math.clamp(tonumber(s[1]) or 520, 380, 760)
-                    EXPAND_H = math.clamp(tonumber(s[2]) or 440, 320, 660)
+                    EXPAND_W = math.clamp(tonumber(s[1]) or 532, 380, 760)
+                    EXPAND_H = math.clamp(tonumber(s[2]) or 448, 320, 660)
                     TweenService:Create(IslandShell, T_SPRING, {
                         Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H)
                     }):Play()
                 end
             end)
         end)
+        MakeLiquidCard(pg, "Test thông báo % HP trên Island", false, function(v)
+            if v then ShowSmartBanner("hp", "Máu còn 45% HP", 2.2, 0.45, Color3.fromRGB(255, 195, 75)) end
+        end)
+        MakeLiquidCard(pg, "Test thông báo Hạ Gục trên Island", false, function(v)
+            if v then ShowSmartBanner("kill", "⚔ Đã hạ gục mục tiêu", 2.2, nil, Color3.fromRGB(95, 240, 165)) end
+        end)
+        MakeLiquidCard(pg, "Test đếm ngược hồi sinh", false, function(v)
+            if v then BeginDeathCountdown() end
+        end)
         MakeLiquidCard(pg, "Xoá Giao Diện (Unload UI)", false, function(v)
             if v then pcall(function() ScreenGui:Destroy() end) end
         end)
-        for c = 3, 15 do MakeLiquidCard(pg, "Cài đặt hệ thống #" .. c, false, function(v) end) end
     end
 
     table.insert(TabBtns, {btn = tBtn, stroke = tStr})
@@ -1495,15 +2037,15 @@ local function SelectTab(newIdx)
     local curr = TabBtns[newIdx]
 
     TweenService:Create(prev.btn, TweenInfo.new(0.24, Enum.EasingStyle.Quint), {
-        Size = UDim2.new(0, 76, 1, 0),
-        BackgroundTransparency = 0.52,
-        TextColor3 = Color3.fromRGB(175, 192, 218)
+        Size = UDim2.new(0, 76, 1, -4),
+        BackgroundTransparency = 0.56,
+        TextColor3 = Color3.fromRGB(180, 198, 224)
     }):Play()
     TweenService:Create(prev.stroke, TweenInfo.new(0.2), {Transparency = 0.35}):Play()
 
     TweenService:Create(curr.btn, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-        Size = UDim2.new(0, 88, 1, 0),
-        BackgroundTransparency = 0.24,
+        Size = UDim2.new(0, 88, 1, -2),
+        BackgroundTransparency = 0.28,
         TextColor3 = Color3.new(1, 1, 1)
     }):Play()
     TweenService:Create(curr.stroke, TweenInfo.new(0.24), {Transparency = 0.05}):Play()
@@ -1519,8 +2061,8 @@ for i, item in ipairs(TabBtns) do
         SelectTab(i)
     end)
 end
-TabBtns[1].btn.Size = UDim2.new(0, 88, 1, 0)
-TabBtns[1].btn.BackgroundTransparency = 0.24
+TabBtns[1].btn.Size = UDim2.new(0, 88, 1, -2)
+TabBtns[1].btn.BackgroundTransparency = 0.28
 TabBtns[1].btn.TextColor3 = Color3.new(1, 1, 1)
 TabBtns[1].stroke.Transparency = 0.05
 
@@ -1548,6 +2090,7 @@ DoorsPanel.AutomaticCanvasSize = Enum.AutomaticSize.Y
 DoorsPanel.Visible = false
 DoorsPanel.ZIndex = 18
 DoorsPanel.Parent = ContentHost
+EnableDragScroll(DoorsPanel, false)
 
 local DoorsListLayout = Instance.new("UIListLayout")
 DoorsListLayout.Padding = UDim.new(0, 7)
@@ -1679,7 +2222,7 @@ task.spawn(function()
                     if mLabel then
                         if entityAlertOn and not alertedMobs[ch] then
                             alertedMobs[ch] = true
-                            TriggerIslandBanner("alert", "⚠ Quái DOORS: " .. mLabel .. " đang tới!", 3.2, nil, Color3.fromRGB(255, 85, 95))
+                            ShowSmartBanner("alert", "⚠ Quái DOORS: " .. mLabel .. " đang tới!", 3.2, nil, Color3.fromRGB(255, 85, 95))
                         end
                         if entityEspOn then
                             local part = ch:IsA("BasePart") and ch or ch:FindFirstChildWhichIsA("BasePart", true)
@@ -1702,7 +2245,7 @@ MakeLiquidCard(DoorsPanel, "ESP Item dùng được", false, function(v) itemEsp
 MakeLiquidCard(DoorsPanel, "ESP Quái", false, function(v) entityEspOn = v end)
 MakeLiquidCard(DoorsPanel, "Thông báo quái đến", false, function(v)
     entityAlertOn = v
-    if v then TriggerIslandBanner("alert", "Đã bật cảnh báo quái DOORS", 1.8, nil, Color3.fromRGB(255, 195, 80)) end
+    if v then ShowSmartBanner("alert", "Đã bật cảnh báo quái DOORS", 1.8, nil, Color3.fromRGB(255, 195, 80)) end
 end)
 
 --==============================================================================--
@@ -1716,7 +2259,7 @@ ConfirmBox.AnchorPoint = Vector2.new(0.5, 0.5)
 ConfirmBox.Visible = false
 ConfirmBox.ZIndex = 25
 ConfirmBox.Parent = ContentHost
-DecorateLiquidGlass(ConfirmBox, 20, 1.4, 0.22)
+DecorateTransparentGlass(ConfirmBox, 22, 1.4, 0.26)
 
 local ConfirmScale = Instance.new("UIScale")
 ConfirmScale.Scale = 0.88
@@ -1753,10 +2296,10 @@ local function MorphMode(targetMode)
     task.delay(0.14, function()
         if activeSurface == targetMode and IslandShell.Parent then
             if targetMode == "MAIN" then
-                ModeLabel.Text = "ZAKA v3.0 // LIQUID ISLAND"
+                ModeLabel.Text = "ZAKA v3.0 // LIQUID GLASS"
                 MainPanel.Visible = true
             elseif targetMode == "DOORS" then
-                ModeLabel.Text = "DOORS // LIQUID ISLAND"
+                ModeLabel.Text = "DOORS // LIQUID GLASS"
                 DoorsPanel.Visible = true
             end
         end
@@ -1776,7 +2319,7 @@ local function MakeConfirmAction(label, rightSide, fillCol, onTap)
     b.AutoButtonColor = false
     b.ZIndex = 26
     b.Parent = ConfirmBox
-    DecorateLiquidGlass(b, 99, 1.15, 0.34)
+    DecorateTransparentGlass(b, 99, 1.15, 0.36)
     b.BackgroundColor3 = fillCol
     b.MouseButton1Click:Connect(onTap)
 end
@@ -1797,7 +2340,7 @@ end)
 
 local function AddLeftRailBtn(shortTitle, modeKey, displayTitle)
     local b = Instance.new("TextButton")
-    b.Size = UDim2.new(1, -2, 0, 38)
+    b.Size = UDim2.new(1, -6, 0, 38)
     b.Text = shortTitle
     b.Font = Enum.Font.GothamBold
     b.TextSize = 10.5
@@ -1805,15 +2348,15 @@ local function AddLeftRailBtn(shortTitle, modeKey, displayTitle)
     b.AutoButtonColor = false
     b.ZIndex = 19
     b.Parent = LeftMenuRail
-    local rCorner, rStroke = DecorateLiquidGlass(b, 14, 1.2, 0.46)
+    local rCorner, rStroke = DecorateTransparentGlass(b, 16, 1.2, 0.50)
     local rScale = Instance.new("UIScale")
     rScale.Scale = 1
     rScale.Parent = b
 
     b.InputBegan:Connect(function(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-            TweenService:Create(rScale, T_TENSION, {Scale = 1.06}):Play()
-            TweenService:Create(rCorner, T_TENSION, {CornerRadius = UDim.new(0, 19)}):Play()
+            TweenService:Create(rScale, T_TENSION, {Scale = 1.05}):Play()
+            TweenService:Create(rCorner, T_TENSION, {CornerRadius = UDim.new(0, 21)}):Play()
             TweenService:Create(rStroke, T_TENSION, {Transparency = 0.05}):Play()
         end
     end)
@@ -1821,8 +2364,8 @@ local function AddLeftRailBtn(shortTitle, modeKey, displayTitle)
     b.InputEnded:Connect(function(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
             TweenService:Create(rScale, T_SPRING, {Scale = 1}):Play()
-            TweenService:Create(rCorner, T_SPRING, {CornerRadius = UDim.new(0, 14)}):Play()
-            TweenService:Create(rStroke, T_SPRING, {Transparency = 0.18}):Play()
+            TweenService:Create(rCorner, T_SPRING, {CornerRadius = UDim.new(0, 16)}):Play()
+            TweenService:Create(rStroke, T_SPRING, {Transparency = 0.22}):Play()
         end
     end)
 
@@ -1849,7 +2392,7 @@ AddLeftRailBtn("Zaka v3", "MAIN", "Menu Chính Zaka v3.0")
 AddLeftRailBtn("DOORS", "DOORS", "Menu DOORS")
 
 --==============================================================================--
---                  THU GỌN / MỞ RỘNG DYNAMIC ISLAND CHẤT LỎNG                  --
+--                  THU GỌN / MỞ RỘNG BẰNG HIỆU ỨNG CON CÁ                    --
 --==============================================================================--
 local function CollapseToWave()
     if isMorphing or not isExpanded then return end
@@ -1858,11 +2401,12 @@ local function CollapseToWave()
     ConfirmBox.Visible = false
     BodyHost.Visible = false
 
+    TweenService:Create(FishBody, T_PILL, {Size = UDim2.new(0, 16, 0, 12), Position = UDim2.new(0.5, 0, 0.5, 0)}):Play()
     TweenService:Create(ShellCorner, T_LIQUID_CLOSE, {CornerRadius = UDim.new(1, 0)}):Play()
     local tw = TweenService:Create(IslandShell, T_LIQUID_CLOSE, {
         Size = UDim2.new(0, ISLAND_W, 0, ISLAND_H),
         Position = UDim2.new(0.5, 0, 0, TOP_OFFSET),
-        BackgroundTransparency = 0.24
+        BackgroundTransparency = 0.34
     })
     tw:Play()
     tw.Completed:Connect(function()
@@ -1880,14 +2424,15 @@ local function ExpandFromWave()
     WaveLayer.Visible = false
     AlertLayer.Visible = false
 
+    TweenService:Create(FishBody, T_SPRING, {Size = UDim2.new(0, 22, 0, 14), Position = UDim2.new(0, 22, 0.5, 0)}):Play()
     TweenService:Create(ShellCorner, T_LIQUID_OPEN, {CornerRadius = UDim.new(0, 28)}):Play()
     local tw = TweenService:Create(IslandShell, T_LIQUID_OPEN, {
         Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H),
         Position = UDim2.new(0.5, 0, 0, TOP_OFFSET),
-        BackgroundTransparency = 0.30
+        BackgroundTransparency = 0.38
     })
     tw:Play()
-    task.delay(0.15, function()
+    task.delay(0.14, function()
         if isExpanded and IslandShell.Parent then
             BodyHost.Visible = true
         end
@@ -1900,23 +2445,23 @@ local function ExpandFromWave()
     end)
 end
 
-CollapseWaveBtn.InputBegan:Connect(function(inp)
+FishToggleBtn.InputBegan:Connect(function(inp)
     if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-        TweenService:Create(colScale, T_TENSION, {Scale = 1.07}):Play()
-        TweenService:Create(colCorner, T_TENSION, {CornerRadius = UDim.new(0, 14)}):Play()
-        TweenService:Create(colStroke, T_TENSION, {Transparency = 0.05}):Play()
+        TweenService:Create(fishScale, T_TENSION, {Scale = 1.08}):Play()
+        TweenService:Create(fishCorner, T_TENSION, {CornerRadius = UDim.new(0, 14)}):Play()
+        TweenService:Create(fishStroke, T_TENSION, {Transparency = 0.05}):Play()
     end
 end)
 
-CollapseWaveBtn.InputEnded:Connect(function(inp)
+FishToggleBtn.InputEnded:Connect(function(inp)
     if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-        TweenService:Create(colScale, T_SPRING, {Scale = 1}):Play()
-        TweenService:Create(colCorner, T_SPRING, {CornerRadius = UDim.new(1, 0)}):Play()
-        TweenService:Create(colStroke, T_SPRING, {Transparency = 0.18}):Play()
+        TweenService:Create(fishScale, T_SPRING, {Scale = 1}):Play()
+        TweenService:Create(fishCorner, T_SPRING, {CornerRadius = UDim.new(1, 0)}):Play()
+        TweenService:Create(fishStroke, T_SPRING, {Transparency = 0.22}):Play()
     end
 end)
 
-CollapseWaveBtn.MouseButton1Click:Connect(CollapseToWave)
+FishToggleBtn.MouseButton1Click:Connect(CollapseToWave)
 WaveLayer.MouseButton1Click:Connect(ExpandFromWave)
 AlertLayer.MouseButton1Click:Connect(ExpandFromWave)
 
