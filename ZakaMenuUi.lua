@@ -1,12 +1,12 @@
 --[[
-    ZAKA PURE UI v6.2 - ANTI-HIDE / ANTI-DESTROY / ANTI-TAMPER MENU + FULL FEATURES
+    ZAKA PURE UI v6.3 - ENHANCED ANIMATIONS & EFFECTS + GUARANTEED MENU RENDER
 ]]
 
-local function SafeRun(fn, ...)
+local function SafeCall(fn, ...)
     if type(fn) ~= "function" then return false end
     local ok, err = pcall(fn, ...)
     if not ok then
-        warn("[Zaka v6.2 SafeRun]: " .. tostring(err))
+        warn("[Zaka v6.3]: " .. tostring(err))
     end
     return ok
 end
@@ -24,19 +24,20 @@ local Workspace = game:GetService("Workspace")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
-local PlayerGui = LocalPlayer and (LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 5))
+local PlayerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
 
 local function RandId(len)
     len = len or 14
     local pool = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     local out = table.create(len)
     for i = 1, len do
-        out[i] = string.sub(pool, math.random(1, #pool), math.random(1, #pool))
+        local r = math.random(1, #pool)
+        out[i] = string.sub(pool, r, r)
     end
     return table.concat(out)
 end
 
-local SESSION_KEY = "_ZKV62_" .. RandId(10)
+local SESSION_KEY = "_ZKV63_" .. RandId(10)
 
 --==============================================================================--
 --                            CẤU HÌNH HỆ THỐNG (SETTINGS)                       --
@@ -90,6 +91,7 @@ local Settings = {
     ReactiveGlassColor = true,
     RainbowGlass = false,
     GlassBreathing = true,
+    CardRippleGlow = true,
 
     Speed = false,
     SpeedValue = 36,
@@ -155,7 +157,7 @@ local Settings = {
     DoorsGunAimbot = false,
 
     ChatSpammer = false,
-    SpamMessage = "A rá a rá - Zaka v6.2",
+    SpamMessage = "A rá a rá - Zaka v6.3",
     SpamDelay = 2,
     Invisible = false,
     FlingMe = false,
@@ -169,38 +171,40 @@ local Settings = {
     LowHpThreshold = 25,
     SmartProximityAlert = true,
 
-    -- Anti Menu Settings
     AntiMenuHide = true,
     AntiMenuDestroy = true,
     AntiMenuLockTopOrder = true,
 }
 
 --==============================================================================--
---          HỆ THỐNG MOUNT ĐA TẦNG + ANTI-HIDE / ANTI-DESTROY CHO MENU        --
+--          MOUNT SCREENGUI NGAY LẬP TỨC + ANTI-HIDE / ANTI-DESTROY          --
 --==============================================================================--
-local T_LIQUID_OPEN  = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local T_LIQUID_OPEN  = TweenInfo.new(0.34, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local T_LIQUID_CLOSE = TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
 local T_TENSION      = TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local T_SPRING       = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local T_SPRING       = TweenInfo.new(0.30, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local T_PILL         = TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
-local function GetCandidateParents()
-    local list = {}
-    SafeRun(function()
+local function GetGuiTargets()
+    local targets = {}
+    SafeCall(function()
         if type(gethui) == "function" then
-            local g = gethui()
-            if typeof(g) == "Instance" then table.insert(list, g) end
+            local h = gethui()
+            if typeof(h) == "Instance" then table.insert(targets, h) end
         end
     end)
-    if PlayerGui and typeof(PlayerGui) == "Instance" then
-        table.insert(list, PlayerGui)
+    if not PlayerGui and LocalPlayer then
+        PlayerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
     end
-    SafeRun(function()
+    if PlayerGui and typeof(PlayerGui) == "Instance" then
+        table.insert(targets, PlayerGui)
+    end
+    SafeCall(function()
         if typeof(CoreGui) == "Instance" then
-            table.insert(list, CoreGui)
+            table.insert(targets, CoreGui)
         end
     end)
-    return list
+    return targets
 end
 
 local ScreenGui = Instance.new("ScreenGui")
@@ -210,31 +214,15 @@ ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.DisplayOrder = 2147483647
 ScreenGui.Enabled = true
-ScreenGui:SetAttribute("_ZK_V62_UI_", true)
+ScreenGui:SetAttribute("_ZK_V63_UI_", true)
 ScreenGui:SetAttribute("_ZK_SID_", SESSION_KEY)
 
-local function CleanupOldMenus()
-    for _, root in ipairs(GetCandidateParents()) do
-        SafeRun(function()
-            for _, child in ipairs(root:GetChildren()) do
-                if child:IsA("ScreenGui") and child ~= ScreenGui then
-                    if child:GetAttribute("_ZK_V6_UI_") or child:GetAttribute("_ZK_V61_UI_") or child:GetAttribute("_ZK_V62_UI_") or child:GetAttribute("_ZK_STEALTH_UI_") or child.Name == "ZakaPureUI" then
-                        pcall(function() child:Destroy() end)
-                    end
-                end
-            end
-        end)
-    end
-end
-CleanupOldMenus()
-
-local function MountScreenGuiNow()
-    if not ScreenGui or not ScreenGui.Parent and ScreenGui == nil then return false end
-    for _, parentTarget in ipairs(GetCandidateParents()) do
+local function MountGui()
+    for _, root in ipairs(GetGuiTargets()) do
         local ok = pcall(function()
-            ScreenGui.Parent = parentTarget
+            ScreenGui.Parent = root
         end)
-        if ok and ScreenGui.Parent == parentTarget then
+        if ok and ScreenGui.Parent == root then
             ScreenGui.Enabled = true
             if Settings.AntiMenuLockTopOrder then
                 ScreenGui.DisplayOrder = 2147483647
@@ -245,14 +233,14 @@ local function MountScreenGuiNow()
     return false
 end
 
-MountScreenGuiNow()
+MountGui()
 
 local GlassAccents = {}
 
-local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
+local function DecorateGlass(target, radiusPx, strokePx, bgAlpha)
     target.Name = RandId(12)
     target.BackgroundColor3 = Color3.fromRGB(16, 23, 38)
-    local baseAlpha = bgAlpha or 0.42
+    local baseAlpha = bgAlpha or 0.40
     target.BackgroundTransparency = baseAlpha
     target.BorderSizePixel = 0
 
@@ -263,9 +251,9 @@ local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
 
     local stroke = Instance.new("UIStroke")
     stroke.Name = RandId(10)
-    stroke.Thickness = strokePx or 1.35
+    stroke.Thickness = strokePx or 1.4
     stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    stroke.Transparency = 0.20
+    stroke.Transparency = 0.16
     stroke.Parent = target
 
     local grad = Instance.new("UIGradient")
@@ -283,11 +271,11 @@ local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
 
     local sheen = Instance.new("Frame")
     sheen.Name = RandId(10)
-    sheen.Size = UDim2.new(0.26, 0, 2.2, 0)
-    sheen.Position = UDim2.new(-0.45, 0, -0.6, 0)
+    sheen.Size = UDim2.new(0.28, 0, 2.3, 0)
+    sheen.Position = UDim2.new(-0.45, 0, -0.65, 0)
     sheen.Rotation = 24
     sheen.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    sheen.BackgroundTransparency = 0.88
+    sheen.BackgroundTransparency = 0.85
     sheen.BorderSizePixel = 0
     sheen.ZIndex = (target.ZIndex or 2) + 1
     sheen.Parent = target
@@ -295,7 +283,7 @@ local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
     local sheenGrad = Instance.new("UIGradient")
     sheenGrad.Transparency = NumberSequence.new({
         NumberSequenceKeypoint.new(0, 1),
-        NumberSequenceKeypoint.new(0.5, 0.45),
+        NumberSequenceKeypoint.new(0.5, 0.35),
         NumberSequenceKeypoint.new(1, 1)
     })
     sheenGrad.Parent = sheen
@@ -303,12 +291,12 @@ local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
     task.spawn(function()
         local pos = -0.45
         local hue = 0
-        local breathPhase = math.random() * math.pi * 2
+        local phase = math.random() * math.pi * 2
         while target and target.Parent and ScreenGui and ScreenGui.Parent do
-            SafeRun(function()
+            SafeCall(function()
                 if Settings.RainbowGlass then
-                    hue = (hue + 0.008) % 1
-                    local rc = Color3.fromHSV(hue, 0.72, 1)
+                    hue = (hue + 0.01) % 1
+                    local rc = Color3.fromHSV(hue, 0.75, 1)
                     grad.Color = ColorSequence.new({
                         ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
                         ColorSequenceKeypoint.new(0.5, rc),
@@ -316,15 +304,15 @@ local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
                     })
                 end
                 if Settings.GlassBreathing then
-                    breathPhase = breathPhase + 0.045
-                    target.BackgroundTransparency = math.clamp(baseAlpha + math.sin(breathPhase) * 0.035, 0.18, 0.78)
+                    phase = phase + 0.055
+                    target.BackgroundTransparency = math.clamp(baseAlpha + math.sin(phase) * 0.045, 0.16, 0.78)
                 end
-                grad.Rotation = (grad.Rotation + 1.5) % 360
-                pos = pos + 0.014
+                grad.Rotation = (grad.Rotation + 2.0) % 360
+                pos = pos + 0.018
                 if pos > 1.4 then pos = -0.45 end
-                sheen.Position = UDim2.new(pos, 0, -0.6, 0)
+                sheen.Position = UDim2.new(pos, 0, -0.65, 0)
             end)
-            task.wait(0.035)
+            task.wait(0.03)
         end
     end)
 
@@ -332,7 +320,7 @@ local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
 end
 
 --==============================================================================--
---                  KHUNG DYNAMIC ISLAND NHỎ GỌN + KÉO THẢ TOÀN MENU          --
+--                  KHUNG DYNAMIC ISLAND + KÉO THẢ + ANIMATION MỞ             --
 --==============================================================================--
 local ISLAND_W, ISLAND_H = 148, 36
 local ALERT_W, ALERT_H = 276, 44
@@ -355,10 +343,11 @@ IslandShell.ZIndex = 20
 IslandShell.Parent = ScreenGui
 
 local ShellScale = Instance.new("UIScale")
-ShellScale.Scale = 1
+ShellScale.Scale = 0.88
 ShellScale.Parent = IslandShell
 
-local ShellCorner, ShellStroke = DecorateTransparentGlass(IslandShell, 28, 1.5, 0.36)
+local ShellCorner, ShellStroke = DecorateGlass(IslandShell, 28, 1.5, 0.34)
+TweenService:Create(ShellScale, T_SPRING, {Scale = 1}):Play()
 
 local shellDragActive = false
 local shellDragMoved = false
@@ -545,10 +534,10 @@ local function ShowSmartBanner(kind, text, holdSec, ratio, dotCol)
     StatusDot.BackgroundColor3 = c
     SetReactiveTint(c)
 
-    TweenService:Create(StatusDot, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-        Size = UDim2.new(0, 11, 0, 11)
+    TweenService:Create(StatusDot, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Size = UDim2.new(0, 12, 0, 12)
     }):Play()
-    task.delay(0.24, function()
+    task.delay(0.25, function()
         if StatusDot and StatusDot.Parent then
             TweenService:Create(StatusDot, TweenInfo.new(0.2), {Size = UDim2.new(0, 9, 0, 9)}):Play()
         end
@@ -568,7 +557,7 @@ local function ShowSmartBanner(kind, text, holdSec, ratio, dotCol)
 
     WaveLayer.Visible = false
     AlertLayer.Visible = true
-    TweenService:Create(IslandShell, TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+    TweenService:Create(IslandShell, TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
         Size = UDim2.new(0, ALERT_W, 0, ALERT_H)
     }):Play()
 end
@@ -596,35 +585,28 @@ local SetSoulMode, SetFly, SetSpeed, SetNoclip
 local SyncAllFloatingButtonStates
 local BodyHost
 
--- Anti-Hide / Anti-Destroy / Anti-Tamper Loop
 ScreenGui.AncestryChanged:Connect(function(_, parent)
     if manualUnloadRequested then return end
     if Settings.AntiMenuDestroy and not parent then
-        task.defer(MountScreenGuiNow)
+        task.defer(MountGui)
     end
 end)
 
 task.spawn(function()
     while not manualUnloadRequested do
-        SafeRun(function()
+        SafeCall(function()
             if Settings.AntiMenuDestroy and (not ScreenGui or not ScreenGui.Parent) then
-                MountScreenGuiNow()
+                MountGui()
             end
             if Settings.AntiMenuHide and ScreenGui and ScreenGui.Parent then
-                if not ScreenGui.Enabled then
-                    ScreenGui.Enabled = true
-                end
+                if not ScreenGui.Enabled then ScreenGui.Enabled = true end
                 if Settings.AntiMenuLockTopOrder and ScreenGui.DisplayOrder ~= 2147483647 then
                     ScreenGui.DisplayOrder = 2147483647
                 end
                 if IslandShell and IslandShell.Parent then
-                    if not IslandShell.Visible then
-                        IslandShell.Visible = true
-                    end
+                    if not IslandShell.Visible then IslandShell.Visible = true end
                     if isExpanded and not isMorphing then
-                        if BodyHost and not BodyHost.Visible then
-                            BodyHost.Visible = true
-                        end
+                        if BodyHost and not BodyHost.Visible then BodyHost.Visible = true end
                         if IslandShell.Size.X.Offset < 200 then
                             IslandShell.Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H)
                         end
@@ -663,7 +645,7 @@ local function HookCharacterEvents(char)
         end)
     end
 
-    local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+    local hum = char:FindFirstChildOfClass("Humanoid")
     if not hum then return end
 
     local prevHp = hum.Health
@@ -737,9 +719,9 @@ local wavePhase = 0
 local ripplePhase = 0
 RunService.Heartbeat:Connect(function(dt)
     if manualUnloadRequested or not IslandShell or not IslandShell.Parent or not ScreenGui or not ScreenGui.Parent then return end
-    SafeRun(function()
-        wavePhase = wavePhase + dt * 9.5
-        ripplePhase = (ripplePhase + dt * 1.45) % 1
+    SafeCall(function()
+        wavePhase = wavePhase + dt * 10.5
+        ripplePhase = (ripplePhase + dt * 1.65) % 1
 
         if isExpanded then
             WaveLayer.Visible = false
@@ -762,7 +744,7 @@ RunService.Heartbeat:Connect(function(dt)
             AlertLayer.Visible = false
             WaveLayer.Visible = true
             SetReactiveTint(Color3.fromRGB(115, 225, 255))
-            TweenService:Create(IslandShell, TweenInfo.new(0.22, Enum.EasingStyle.Quint), {
+            TweenService:Create(IslandShell, TweenInfo.new(0.24, Enum.EasingStyle.Quint), {
                 Size = UDim2.new(0, ISLAND_W, 0, ISLAND_H)
             }):Play()
         elseif not AlertLayer.Visible then
@@ -774,12 +756,12 @@ RunService.Heartbeat:Connect(function(dt)
                 local d = math.abs(i - (BAR_COUNT + 1) / 2)
                 local env = 1 - d * 0.15
                 local amp = math.abs(math.sin(wavePhase + i * 0.9)) * env
-                bar.Size = UDim2.new(0, 3, 0, 4 + amp * 15)
+                bar.Size = UDim2.new(0, 3, 0, 4 + amp * 16)
                 bar.BackgroundColor3 = Color3.fromRGB(math.floor(110 + amp * 125), math.floor(195 + amp * 55), 255)
             end
-            local sc = 0.65 + ripplePhase * 1.45
+            local sc = 0.65 + ripplePhase * 1.5
             TensionRing.Size = UDim2.new(0, 18 * sc, 0, 18 * sc)
-            TensionStroke.Transparency = 0.12 + ripplePhase * 0.88
+            TensionStroke.Transparency = 0.1 + ripplePhase * 0.9
         end
     end)
 end)
@@ -807,7 +789,7 @@ local OriginalGravity = Workspace.Gravity
 
 local function SpawnSoulRingVFX(worldPos, color3, startRadius, endRadius, duration)
     if not Settings.SoulVFXEnabled then return end
-    SafeRun(function()
+    SafeCall(function()
         local ring = Instance.new("Part")
         ring.Name = RandId(10)
         ring.Shape = Enum.PartType.Ball
@@ -866,7 +848,7 @@ local function EnterSoulProjection()
     Settings.SoulMode = true
     if SoulConn then SoulConn:Disconnect() SoulConn = nil end
 
-    SafeRun(function()
+    SafeCall(function()
         local char = LocalPlayer.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
         local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -911,7 +893,7 @@ local function EnterSoulProjection()
         end
 
         SoulConn = RunService.RenderStepped:Connect(function(dt)
-            SafeRun(function()
+            SafeCall(function()
                 local c = Workspace.CurrentCamera
                 local h = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
                 local r = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
@@ -976,7 +958,7 @@ local function ReturnSoulToBody(toSoulSpot)
     SoulDragInput = nil
     SoulLastDragPos = nil
 
-    SafeRun(function()
+    SafeCall(function()
         local char = LocalPlayer.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
         local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -1038,7 +1020,7 @@ local lastDashClock = 0
 
 local function SpawnDashGhost(root)
     if not Settings.DashTrailEffect or not root or not root.Parent then return end
-    SafeRun(function()
+    SafeCall(function()
         local p = Instance.new("Part")
         p.Name = RandId(10)
         p.Size = Vector3.new(2.2, 3.2, 1.2)
@@ -1071,7 +1053,7 @@ local function PerformDirectionalDash(distanceStuds, sideFactor)
     if now - lastDashClock < Settings.DashCooldown then return end
     lastDashClock = now
 
-    SafeRun(function()
+    SafeCall(function()
         local char = LocalPlayer.Character
         local root = char and char:FindFirstChild("HumanoidRootPart")
         local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -1133,7 +1115,7 @@ local function CreateDraggableFloatingButton(titleText, subTag, initPos, accentC
     btn.ZIndex = 14
     btn.Parent = FloatingLayer
 
-    local corner, stroke = DecorateTransparentGlass(btn, 20, 1.4, 0.42)
+    local corner, stroke = DecorateGlass(btn, 20, 1.4, 0.42)
     stroke.Color = accentColor or Color3.fromRGB(115, 225, 255)
     local sc = Instance.new("UIScale")
     sc.Scale = 1
@@ -1172,7 +1154,7 @@ local function CreateDraggableFloatingButton(titleText, subTag, initPos, accentC
             moved = false
             dragStart = inp.Position
             btnStart = btn.Position
-            TweenService:Create(sc, T_TENSION, {Scale = 1.06}):Play()
+            TweenService:Create(sc, T_TENSION, {Scale = 1.08}):Play()
             TweenService:Create(corner, T_TENSION, {CornerRadius = UDim.new(0, 24)}):Play()
         end
     end)
@@ -1256,7 +1238,7 @@ local function StopFlyRig()
     if FlyConn then FlyConn:Disconnect() FlyConn = nil end
     if BodyGyro then pcall(function() BodyGyro:Destroy() end) BodyGyro = nil end
     if BodyVelocity then pcall(function() BodyVelocity:Destroy() end) BodyVelocity = nil end
-    SafeRun(function()
+    SafeCall(function()
         local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
         if root then
             root.AssemblyLinearVelocity = Vector3.zero
@@ -1372,7 +1354,7 @@ SetSpeed = function(state)
     if state then
         SpeedConn = RunService.RenderStepped:Connect(function()
             if not Settings.Speed or Settings.SoulMode then return end
-            SafeRun(function()
+            SafeCall(function()
                 local char = LocalPlayer.Character
                 local hum = char and char:FindFirstChildOfClass("Humanoid")
                 local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -1396,7 +1378,7 @@ SetSpeed = function(state)
             end)
         end)
     else
-        SafeRun(function()
+        SafeCall(function()
             local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
             if hum and hum.Health > 0 then
                 hum.WalkSpeed = 16
@@ -1414,7 +1396,7 @@ local function SetWallPullTP(state)
         WallPullConn = RunService.Heartbeat:Connect(function()
             if not Settings.WallPullTP or Settings.SoulMode or Settings.Fly then return end
             if os.clock() - lastWallPullClock < 0.16 then return end
-            SafeRun(function()
+            SafeCall(function()
                 local char = LocalPlayer.Character
                 local root = char and char:FindFirstChild("HumanoidRootPart")
                 local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -1450,7 +1432,7 @@ local function SetAntiApproachFling(state)
     if state then
         FlingNearConn = RunService.Heartbeat:Connect(function()
             if not Settings.AntiApproachFling or Settings.SoulMode then return end
-            SafeRun(function()
+            SafeCall(function()
                 local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if not myRoot then return end
                 for _, plr in ipairs(Players:GetPlayers()) do
@@ -1477,7 +1459,7 @@ local function SetFlingAura(state)
     if state then
         FlingAuraConn = RunService.Heartbeat:Connect(function()
             if not Settings.FlingAura or Settings.SoulMode then return end
-            SafeRun(function()
+            SafeCall(function()
                 local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if not myRoot then return end
                 for _, plr in ipairs(Players:GetPlayers()) do
@@ -1517,7 +1499,7 @@ local function SetAirPlatform(state)
             if airStepPart then airStepPart.CanCollide = false end
             return
         end
-        SafeRun(function()
+        SafeCall(function()
             local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
             if root and airStepPart then
                 airStepPart.CanCollide = true
@@ -1532,7 +1514,7 @@ SetNoclip = function(state)
     if NoclipConn then NoclipConn:Disconnect() NoclipConn = nil end
     if state then
         NoclipConn = RunService.Stepped:Connect(function()
-            SafeRun(function()
+            SafeCall(function()
                 local char = LocalPlayer.Character
                 if char then
                     for _, part in ipairs(char:GetDescendants()) do
@@ -1551,7 +1533,7 @@ local function SetTouchTP(state)
     if state then
         TouchTPConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
             if not gameProcessed and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-                SafeRun(function()
+                SafeCall(function()
                     local m = LocalPlayer:GetMouse()
                     if Settings.TouchTP and m and m.Hit then
                         local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
@@ -1571,7 +1553,7 @@ local function SetWaterWalk(state)
     if WaterConn then WaterConn:Disconnect() WaterConn = nil end
     if state then
         WaterConn = RunService.RenderStepped:Connect(function()
-            SafeRun(function()
+            SafeCall(function()
                 local char = LocalPlayer.Character
                 local root = char and char:FindFirstChild("HumanoidRootPart")
                 if root then
@@ -1592,7 +1574,7 @@ local function SetSpiderClimb(state)
     if SpiderConn then SpiderConn:Disconnect() SpiderConn = nil end
     if state then
         SpiderConn = RunService.RenderStepped:Connect(function()
-            SafeRun(function()
+            SafeCall(function()
                 local char = LocalPlayer.Character
                 local root = char and char:FindFirstChild("HumanoidRootPart")
                 if root then
@@ -1628,7 +1610,7 @@ local function SetBringNPC(state)
     if BringNPCConn then BringNPCConn:Disconnect() BringNPCConn = nil end
     if state then
         BringNPCConn = RunService.RenderStepped:Connect(function()
-            SafeRun(function()
+            SafeCall(function()
                 local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if not myRoot then return end
                 for _, obj in ipairs(Workspace:GetChildren()) do
@@ -1651,7 +1633,7 @@ local function SetBringMod(state)
     if BringModConn then BringModConn:Disconnect() BringModConn = nil end
     if state then
         BringModConn = RunService.RenderStepped:Connect(function()
-            SafeRun(function()
+            SafeCall(function()
                 local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if not myRoot then return end
                 for _, desc in ipairs(Workspace:GetChildren()) do
@@ -1673,7 +1655,7 @@ local function SetBringPlayer(state)
     if BringPlayerConn then BringPlayerConn:Disconnect() BringPlayerConn = nil end
     if state then
         BringPlayerConn = RunService.RenderStepped:Connect(function()
-            SafeRun(function()
+            SafeCall(function()
                 local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if not myRoot then return end
                 for _, plr in ipairs(Players:GetPlayers()) do
@@ -1716,7 +1698,7 @@ local function SetTargetStrafe(state)
     if state then
         local angle = 0
         StrafeConn = RunService.RenderStepped:Connect(function()
-            SafeRun(function()
+            SafeCall(function()
                 local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if not myRoot then return end
                 local target, minDist = nil, 9999
@@ -1746,7 +1728,7 @@ local function SetClosestEnemyRadar(state)
         local lastPing = 0
         RadarConn = RunService.Heartbeat:Connect(function()
             if not Settings.ClosestEnemyRadar or os.clock() - lastPing < 2.2 then return end
-            SafeRun(function()
+            SafeCall(function()
                 local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if not myRoot then return end
                 local bestPlr, bestD = nil, Settings.RadarRange
@@ -1782,7 +1764,7 @@ end)
 
 UserInputService.JumpRequest:Connect(function()
     if Settings.InfiniteJump and not Settings.SoulMode then
-        SafeRun(function()
+        SafeCall(function()
             local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
             if hum and hum.Health > 0 then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
         end)
@@ -1790,7 +1772,7 @@ UserInputService.JumpRequest:Connect(function()
 end)
 
 local function ApplyLightingStates()
-    SafeRun(function()
+    SafeCall(function()
         if Settings.DoorsFullbright or Settings.Fullbright then
             Lighting.Ambient = Color3.new(1, 1, 1)
             Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
@@ -1826,7 +1808,7 @@ end
 
 local lastAuraPulseClock = 0
 RunService.RenderStepped:Connect(function()
-    SafeRun(function()
+    SafeCall(function()
         local char = LocalPlayer and LocalPlayer.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
         local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -1867,7 +1849,7 @@ RunService.RenderStepped:Connect(function()
 end)
 
 RunService.RenderStepped:Connect(function()
-    SafeRun(function()
+    SafeCall(function()
         for _, plr in ipairs(Players:GetPlayers()) do
             if plr ~= LocalPlayer and plr.Character then
                 local char = plr.Character
@@ -1917,7 +1899,7 @@ end)
 local hasDrawing = pcall(function() return Drawing and Drawing.new end)
 local FOVCircle, CrosshairVertical, CrosshairHorizontal
 if hasDrawing then
-    SafeRun(function()
+    SafeCall(function()
         FOVCircle = Drawing.new("Circle")
         FOVCircle.Thickness = 1.6
         FOVCircle.NumSides = 72
@@ -2038,7 +2020,7 @@ local function GetClosestMobWorldPos(maxFov)
 end
 
 if hookmetamethod and newcclosure and checkcaller then
-    SafeRun(function()
+    SafeCall(function()
         local oldIndex
         oldIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
             if not checkcaller() and Settings.SilentAim and LocalPlayer and self == LocalPlayer:GetMouse() and tostring(key) == "Hit" then
@@ -2051,7 +2033,7 @@ if hookmetamethod and newcclosure and checkcaller then
 end
 
 RunService.RenderStepped:Connect(function(dt)
-    SafeRun(function()
+    SafeCall(function()
         local cam = Workspace.CurrentCamera
         if not cam then return end
         local center = GetScreenCenter(cam)
@@ -2297,13 +2279,13 @@ ModePill.Size = UDim2.new(1, -84, 1, 0)
 ModePill.Position = UDim2.new(0, 0, 0, 0)
 ModePill.ZIndex = 23
 ModePill.Parent = TopStrip
-DecorateTransparentGlass(ModePill, 99, 1.2, 0.46)
+DecorateGlass(ModePill, 99, 1.2, 0.46)
 
 local ModeLabel = Instance.new("TextLabel")
 ModeLabel.Size = UDim2.new(1, -10, 1, 0)
 ModeLabel.Position = UDim2.new(0, 6, 0, 0)
 ModeLabel.BackgroundTransparency = 1
-ModeLabel.Text = "ZAKA v6.2 • ANTI MENU ON"
+ModeLabel.Text = "ZAKA v6.3 • FX ANIMATION ON"
 ModeLabel.Font = Enum.Font.GothamBlack
 ModeLabel.TextSize = 9.5
 ModeLabel.TextColor3 = Color3.fromRGB(245, 250, 255)
@@ -2320,7 +2302,7 @@ FishToggleBtn.Text = ""
 FishToggleBtn.AutoButtonColor = false
 FishToggleBtn.ZIndex = 24
 FishToggleBtn.Parent = TopStrip
-local fishCorner, fishStroke = DecorateTransparentGlass(FishToggleBtn, 99, 1.3, 0.44)
+local fishCorner, fishStroke = DecorateGlass(FishToggleBtn, 99, 1.3, 0.44)
 local fishScale = Instance.new("UIScale")
 fishScale.Scale = 1
 fishScale.Parent = FishToggleBtn
@@ -2359,11 +2341,11 @@ FishActionText.Parent = FishToggleBtn
 
 task.spawn(function()
     local t = 0
-    while FishToggleBtn.Parent and ScreenGui.Parent do
-        t = t + 0.24
-        local wag = math.sin(t) * 24
+    while FishToggleBtn and FishToggleBtn.Parent and ScreenGui and ScreenGui.Parent do
+        t = t + 0.28
+        local wag = math.sin(t) * 28
         FishTail.Rotation = wag
-        FishBody.Rotation = -wag * 0.35
+        FishBody.Rotation = -wag * 0.4
         task.wait(0.03)
     end
 end)
@@ -2382,13 +2364,13 @@ SearchBoxShell.Size = UDim2.new(1, 0, 0, 26)
 SearchBoxShell.Position = UDim2.new(0, 0, 0, 0)
 SearchBoxShell.ZIndex = 23
 SearchBoxShell.Parent = MainPanel
-DecorateTransparentGlass(SearchBoxShell, 99, 1.15, 0.50)
+DecorateGlass(SearchBoxShell, 99, 1.15, 0.50)
 
 local SearchInput = Instance.new("TextBox")
 SearchInput.Size = UDim2.new(1, -14, 1, 0)
 SearchInput.Position = UDim2.new(0, 8, 0, 0)
 SearchInput.BackgroundTransparency = 1
-SearchInput.PlaceholderText = "🔍 Tìm chức năng Zaka v6.2..."
+SearchInput.PlaceholderText = "🔍 Tìm chức năng Zaka v6.3..."
 SearchInput.PlaceholderColor3 = Color3.fromRGB(155, 175, 205)
 SearchInput.Text = ""
 SearchInput.TextColor3 = Color3.fromRGB(245, 250, 255)
@@ -2463,9 +2445,9 @@ local function SelectTab(newIdx)
     }):Play()
     TweenService:Create(prev.stroke, TweenInfo.new(0.14), {Transparency = 0.35}):Play()
 
-    TweenService:Create(curr.btn, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+    TweenService:Create(curr.btn, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
         Size = UDim2.new(0, 78, 1, -2),
-        BackgroundTransparency = 0.24,
+        BackgroundTransparency = 0.22,
         TextColor3 = Color3.new(1, 1, 1)
     }):Play()
     TweenService:Create(curr.stroke, TweenInfo.new(0.16), {Transparency = 0.04}):Play()
@@ -2473,8 +2455,8 @@ local function SelectTab(newIdx)
     TabPages[CurrentTabIdx].Visible = false
     local nextPage = TabPages[newIdx]
     nextPage.Visible = true
-    nextPage.Position = UDim2.new(newIdx > CurrentTabIdx and 0.06 or -0.06, 0, 0, 0)
-    TweenService:Create(nextPage, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+    nextPage.Position = UDim2.new(newIdx > CurrentTabIdx and 0.08 or -0.08, 0, 0, 0)
+    TweenService:Create(nextPage, TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
         Position = UDim2.new(0, 0, 0, 0)
     }):Play()
     CurrentTabIdx = newIdx
@@ -2548,7 +2530,7 @@ local function MakeLiquidCard(parent, titleText, defaultState, callback, buildSu
     card.ZIndex = 23
     card.Parent = parent
 
-    local cCorner, cStroke = DecorateTransparentGlass(card, 18, 1.15, 0.52)
+    local cCorner, cStroke = DecorateGlass(card, 18, 1.15, 0.50)
     local cScale = Instance.new("UIScale")
     cScale.Scale = 1
     cScale.Parent = card
@@ -2593,31 +2575,36 @@ local function MakeLiquidCard(parent, titleText, defaultState, callback, buildSu
     swDot.Parent = swBg
     Instance.new("UICorner", swDot).CornerRadius = UDim.new(1, 0)
 
+    local function TriggerCardGlow()
+        if not Settings.CardRippleGlow then return end
+        TweenService:Create(cScale, T_TENSION, {Scale = 1.035}):Play()
+        TweenService:Create(cCorner, T_TENSION, {CornerRadius = UDim.new(0, 22)}):Play()
+        TweenService:Create(cStroke, T_TENSION, {Transparency = 0.04, Color = Color3.fromRGB(130, 235, 255)}):Play()
+        task.delay(0.14, function()
+            if card and card.Parent then
+                TweenService:Create(cScale, T_SPRING, {Scale = 1}):Play()
+                TweenService:Create(cCorner, T_SPRING, {CornerRadius = UDim.new(0, 18)}):Play()
+                TweenService:Create(cStroke, T_SPRING, {Transparency = 0.20, Color = Color3.new(1, 1, 1)}):Play()
+            end
+        end)
+    end
+
     hitArea.InputBegan:Connect(function(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-            TweenService:Create(cScale, T_TENSION, {Scale = 1.03}):Play()
-            TweenService:Create(cCorner, T_TENSION, {CornerRadius = UDim.new(0, 22)}):Play()
-            TweenService:Create(cStroke, T_TENSION, {Transparency = 0.05}):Play()
-        end
-    end)
-
-    hitArea.InputEnded:Connect(function(inp)
-        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-            TweenService:Create(cScale, T_SPRING, {Scale = 1}):Play()
-            TweenService:Create(cCorner, T_SPRING, {CornerRadius = UDim.new(0, 18)}):Play()
-            TweenService:Create(cStroke, T_SPRING, {Transparency = 0.22}):Play()
+            TriggerCardGlow()
         end
     end)
 
     swBg.MouseButton1Click:Connect(function()
         enabled = not enabled
-        TweenService:Create(swBg, TweenInfo.new(0.22, Enum.EasingStyle.Quint), {
-            BackgroundColor3 = enabled and Color3.fromRGB(0, 185, 255) or Color3.fromRGB(36, 44, 62)
+        TriggerCardGlow()
+        TweenService:Create(swBg, TweenInfo.new(0.24, Enum.EasingStyle.Quint), {
+            BackgroundColor3 = enabled and Color3.fromRGB(0, 195, 255) or Color3.fromRGB(36, 44, 62)
         }):Play()
-        TweenService:Create(swDot, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        TweenService:Create(swDot, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
             Position = enabled and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
         }):Play()
-        if callback then SafeRun(callback, enabled) end
+        if callback then SafeCall(callback, enabled) end
     end)
 
     local subHolder = Instance.new("Frame")
@@ -2642,7 +2629,7 @@ local function MakeLiquidCard(parent, titleText, defaultState, callback, buildSu
         if not buildSubInputs then return end
         expandedCard = not expandedCard
         subHolder.Visible = true
-        TweenService:Create(card, TweenInfo.new(0.30, Enum.EasingStyle.Quint), {
+        TweenService:Create(card, TweenInfo.new(0.32, Enum.EasingStyle.Quint), {
             Size = UDim2.new(1, -4, 0, expandedCard and fullH or baseH)
         }):Play()
     end)
@@ -2676,7 +2663,7 @@ local function MakeSubBox(subParent, hintText, initVal, onCommit)
     Instance.new("UICorner", box).CornerRadius = UDim.new(0, 10)
 
     box.FocusLost:Connect(function()
-        SafeRun(onCommit, box.Text)
+        SafeCall(onCommit, box.Text)
     end)
     return 42
 end
@@ -2691,7 +2678,7 @@ for idx, meta in ipairs(TabsMeta) do
     tBtn.AutoButtonColor = false
     tBtn.ZIndex = 23
     tBtn.Parent = TopTabsBar
-    local _, tStr = DecorateTransparentGlass(tBtn, 99, 1.15, 0.56)
+    local _, tStr = DecorateGlass(tBtn, 99, 1.15, 0.56)
 
     tBtn.MouseButton1Click:Connect(function()
         SelectTab(idx)
@@ -2811,6 +2798,7 @@ for idx, meta in ipairs(TabsMeta) do
         end)
 
     elseif idx == 3 then
+        MakeLiquidCard(pg, "Hiệu Ứng Nảy & Sáng Viền Khi Chạm", true, function(v) Settings.CardRippleGlow = v end)
         MakeLiquidCard(pg, "ESP Box (Khung người chơi)", false, function(v) Settings.ESP = v; SyncAllFloatingButtonStates() end, function(sub)
             return MakeSubBox(sub, "Khoảng cách tối đa ESP (mét):", Settings.ESPMaxDist, function(txt)
                 local n = tonumber(txt)
@@ -3037,23 +3025,22 @@ for idx, meta in ipairs(TabsMeta) do
         MakeLiquidCard(pg, "Anti-Hide / Chống Ép Ẩn Menu", true, function(v)
             Settings.AntiMenuHide = v
             if v then
-                MountScreenGuiNow()
+                MountGui()
                 IslandShell.Visible = true
                 BodyHost.Visible = isExpanded
             end
         end)
         MakeLiquidCard(pg, "Anti-Destroy / Tự Gắn Lại Menu", true, function(v)
             Settings.AntiMenuDestroy = v
-            if v then MountScreenGuiNow() end
+            if v then MountGui() end
         end)
         MakeLiquidCard(pg, "Anti-Overlap / Khóa DisplayOrder Cao", true, function(v)
             Settings.AntiMenuLockTopOrder = v
             if v and ScreenGui then ScreenGui.DisplayOrder = 2147483647 end
         end)
-        MakeLiquidCard(pg, "Ép Gắn Lại Menu Ngay Lập Tức", false, function(v)
+        MakeLiquidCard(pg, "Ép Gắn Lại + Nảy Hiệu Ứng Menu", false, function(v)
             if v then
-                MountScreenGuiNow()
-                CleanupOldMenus()
+                MountGui()
                 isExpanded = true
                 WaveLayer.Visible = false
                 AlertLayer.Visible = false
@@ -3061,6 +3048,8 @@ for idx, meta in ipairs(TabsMeta) do
                 IslandShell.Visible = true
                 IslandShell.Position = UDim2.new(0.5, 0, 0, TOP_OFFSET)
                 IslandShell.Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H)
+                ShellScale.Scale = 0.85
+                TweenService:Create(ShellScale, T_SPRING, {Scale = 1}):Play()
             end
         end)
         MakeLiquidCard(pg, "Đổi kích thước Menu (Nhỏ/Vừa)", false, nil, function(sub)
@@ -3095,7 +3084,7 @@ for idx, meta in ipairs(TabsMeta) do
 end
 
 TabBtns[1].btn.Size = UDim2.new(0, 78, 1, -2)
-TabBtns[1].btn.BackgroundTransparency = 0.24
+TabBtns[1].btn.BackgroundTransparency = 0.22
 TabBtns[1].btn.TextColor3 = Color3.new(1, 1, 1)
 TabBtns[1].stroke.Transparency = 0.04
 
@@ -3291,7 +3280,7 @@ local function IsPlayerInsideCloset()
 end
 
 local function SetUndergroundHideState(shouldHide)
-    SafeRun(function()
+    SafeCall(function()
         local char = LocalPlayer and LocalPlayer.Character
         local root = char and char:FindFirstChild("HumanoidRootPart")
         local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -3328,7 +3317,7 @@ end
 
 task.spawn(function()
     while not manualUnloadRequested do
-        SafeRun(function()
+        SafeCall(function()
             local rooms = Workspace:FindFirstChild("CurrentRooms")
             local root = LocalPlayer and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
             activeDoorsMobPositions = {}
@@ -3460,7 +3449,7 @@ ConfirmBox.AnchorPoint = Vector2.new(0.5, 0.5)
 ConfirmBox.Visible = false
 ConfirmBox.ZIndex = 28
 ConfirmBox.Parent = ContentHost
-DecorateTransparentGlass(ConfirmBox, 22, 1.4, 0.26)
+DecorateGlass(ConfirmBox, 22, 1.4, 0.26)
 
 local ConfirmScale = Instance.new("UIScale")
 ConfirmScale.Scale = 0.88
@@ -3497,10 +3486,10 @@ local function MorphMode(targetMode)
     task.delay(0.14, function()
         if activeSurface == targetMode and IslandShell.Parent then
             if targetMode == "MAIN" then
-                ModeLabel.Text = "ZAKA v6.2 • ANTI MENU ON"
+                ModeLabel.Text = "ZAKA v6.3 • FX ANIMATION ON"
                 MainPanel.Visible = true
             elseif targetMode == "DOORS" then
-                ModeLabel.Text = "DOORS v6.2 • ANTI MENU ON"
+                ModeLabel.Text = "DOORS v6.3 • FX ANIMATION ON"
                 DoorsPanel.Visible = true
             end
         end
@@ -3520,7 +3509,7 @@ local function MakeConfirmAction(label, rightSide, fillCol, onTap)
     b.AutoButtonColor = false
     b.ZIndex = 29
     b.Parent = ConfirmBox
-    DecorateTransparentGlass(b, 99, 1.15, 0.36)
+    DecorateGlass(b, 99, 1.15, 0.36)
     b.BackgroundColor3 = fillCol
     b.MouseButton1Click:Connect(onTap)
 end
@@ -3549,14 +3538,14 @@ local function AddLeftRailBtn(shortTitle, modeKey, displayTitle)
     b.AutoButtonColor = false
     b.ZIndex = 23
     b.Parent = LeftMenuRail
-    local rCorner, rStroke = DecorateTransparentGlass(b, 18, 1.2, 0.50)
+    local rCorner, rStroke = DecorateGlass(b, 18, 1.2, 0.50)
     local rScale = Instance.new("UIScale")
     rScale.Scale = 1
     rScale.Parent = b
 
     b.InputBegan:Connect(function(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-            TweenService:Create(rScale, T_TENSION, {Scale = 1.05}):Play()
+            TweenService:Create(rScale, T_TENSION, {Scale = 1.06}):Play()
             TweenService:Create(rCorner, T_TENSION, {CornerRadius = UDim.new(0, 22)}):Play()
             TweenService:Create(rStroke, T_TENSION, {Transparency = 0.05}):Play()
         end
@@ -3589,8 +3578,8 @@ local function AddLeftRailBtn(shortTitle, modeKey, displayTitle)
     end)
 end
 
-AddLeftRailBtn("Zaka v6.2", "MAIN", "Menu Chính Zaka v6.2")
-AddLeftRailBtn("DOORS", "DOORS", "Menu DOORS v6.2")
+AddLeftRailBtn("Zaka v6.3", "MAIN", "Menu Chính Zaka v6.3")
+AddLeftRailBtn("DOORS", "DOORS", "Menu DOORS v6.3")
 
 --==============================================================================--
 --                  THU GỌN / MỞ RỘNG BẰNG HIỆU ỨNG CON CÁ                    --
@@ -3672,13 +3661,11 @@ AlertLayer.MouseButton1Click:Connect(function()
     end
 end)
 
--- Hiển thị menu ngay lập tức và kích hoạt Anti Menu
-MountScreenGuiNow()
+-- Đảm bảo khung mở rõ ngay khi chạy
+MountGui()
 isExpanded = true
 WaveLayer.Visible = false
 AlertLayer.Visible = false
 BodyHost.Visible = true
 IslandShell.Visible = true
 IslandShell.Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H)
-ShellScale.Scale = 0.92
-TweenService:Create(ShellScale, T_SPRING, {Scale = 1}):Play()
