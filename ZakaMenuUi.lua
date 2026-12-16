@@ -1,9 +1,5 @@
 --[[
-    ZAKA PURE UI v6.0 - ANTI-DETECTION SAFE MENU + SMART EFFECTS + RICH ANIMATION
-    - Staggered safe UI mount & clean teardown to reduce cross-game UI/anti-cheat friction
-    - Fixed skill lifecycles (Aimbot center lock + smooth, Speed, Fly 360, Noclip, AirPlatform, Soul VFX)
-    - Smart contextual effects & smooth Liquid Glass animations
-    - Expanded 9-tab menu + DOORS Fullbright, Underground Hide, ESP & Gun Aimbot
+    ZAKA PURE UI v6.1 - GUARANTEED VISIBLE MENU FIX + FULL v6.0 FEATURES
 ]]
 
 local Players = game:GetService("Players")
@@ -19,7 +15,7 @@ local Workspace = game:GetService("Workspace")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
-local PlayerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 15)
+local PlayerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10)
 
 local function RandId(len)
     len = len or 14
@@ -32,36 +28,12 @@ local function RandId(len)
     return table.concat(out)
 end
 
-local SESSION_KEY = "_ZKV6_" .. RandId(12)
-
-local function GetSafeGuiParent()
-    local ok1, g1 = pcall(function()
-        if type(gethui) == "function" then return gethui() end
-    end)
-    if ok1 and typeof(g1) == "Instance" then return g1 end
-    if PlayerGui then return PlayerGui end
-    local ok2, g2 = pcall(function() return CoreGui end)
-    if ok2 and typeof(g2) == "Instance" then return g2 end
-    return nil
-end
-
-pcall(function()
-    for _, root in ipairs({GetSafeGuiParent(), CoreGui, PlayerGui}) do
-        if root then
-            for _, child in ipairs(root:GetChildren()) do
-                if child:IsA("ScreenGui") and child:GetAttribute("_ZK_V6_UI_") then
-                    pcall(function() child:Destroy() end)
-                end
-            end
-        end
-    end
-end)
+local SESSION_KEY = "_ZKV61_" .. RandId(10)
 
 --==============================================================================--
 --                            CẤU HÌNH HỆ THỐNG (SETTINGS)                       --
 --==============================================================================--
 local Settings = {
-    -- Combat & Aimbot
     Aimbot = false,
     AimbotFOV = 160,
     AimbotSmooth = 0.64,
@@ -80,7 +52,6 @@ local Settings = {
     ClosestEnemyRadar = false,
     RadarRange = 140,
 
-    -- Hitbox Mở Rộng
     HitboxHead = false,
     HeadSize = 15,
     HitboxTorso = false,
@@ -91,7 +62,6 @@ local Settings = {
     HitboxLimb = false,
     LimbSize = 4,
 
-    -- Visuals & ESP & Smart Effects
     ESP = false,
     ESPBox = true,
     ESPName = true,
@@ -113,7 +83,6 @@ local Settings = {
     RainbowGlass = false,
     GlassBreathing = true,
 
-    -- Movement, Xuyên Tường Kéo Qua Tường & Đá Người Lại Gần
     Speed = false,
     SpeedValue = 36,
     AutoSprint = false,
@@ -137,7 +106,6 @@ local Settings = {
     HighJump = false,
     JumpPower = 100,
 
-    -- Soul & Teleport / Bring
     SoulMode = false,
     SoulSpeed = 72,
     SoulSensitivity = 0.32,
@@ -147,7 +115,6 @@ local Settings = {
     BringPlayerDist = 5,
     TouchTP = false,
 
-    -- Nút nổi trên màn hình
     DashButtonEnabled = false,
     DashDistance = 24,
     DashCooldown = 0.35,
@@ -163,7 +130,6 @@ local Settings = {
     EspButtonEnabled = false,
     UndergroundHideButtonEnabled = false,
 
-    -- World & Bring Quái / Mod
     BringNPC = false,
     BringNPCDist = 5,
     BringMod = false,
@@ -174,16 +140,14 @@ local Settings = {
     InstantInteract = false,
     ClockTimeValue = 14,
 
-    -- DOORS Auto Underground Hide & Fullbright & Gun Aimbot
     DoorsFullbright = false,
     DoorsUndergroundHide = false,
     DoorsUndergroundDepth = 16,
     DoorsDangerRadius = 58,
     DoorsGunAimbot = false,
 
-    -- Troll & Fun
     ChatSpammer = false,
-    SpamMessage = "A rá a rá - Zaka v6.0",
+    SpamMessage = "A rá a rá - Zaka v6.1",
     SpamDelay = 2,
     Invisible = false,
     FlingMe = false,
@@ -193,20 +157,18 @@ local Settings = {
     FakeLag = false,
     HeadlessMode = false,
 
-    -- Smart Notifications & Anti-Detection Safe
     SmartLowHpAlert = true,
     LowHpThreshold = 25,
     SmartProximityAlert = true,
-    SafeMountDelay = 0.25,
 }
 
 --==============================================================================--
---                 KHỞI TẠO SCREENGUI AN TOÀN & HIỆU ỨNG LIQUID GLASS           --
+--             KHỞI TẠO SCREENGUI ĐA TẦNG ĐẢM BẢO HIỂN THỊ MENU               --
 --==============================================================================--
-local T_LIQUID_OPEN  = TweenInfo.new(0.38, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local T_LIQUID_CLOSE = TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
+local T_LIQUID_OPEN  = TweenInfo.new(0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local T_LIQUID_CLOSE = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
 local T_TENSION      = TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local T_SPRING       = TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local T_SPRING       = TweenInfo.new(0.30, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local T_PILL         = TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 local ScreenGui = Instance.new("ScreenGui")
@@ -214,30 +176,63 @@ ScreenGui.Name = RandId(16)
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.IgnoreGuiInset = true
-ScreenGui.DisplayOrder = 100000
+ScreenGui.DisplayOrder = 2147483647
 ScreenGui.Enabled = true
-ScreenGui:SetAttribute("_ZK_V6_UI_", true)
+ScreenGui:SetAttribute("_ZK_V61_UI_", true)
 ScreenGui:SetAttribute("_ZK_SID_", SESSION_KEY)
 
-local function AttachScreenGuiSafe()
-    local p = GetSafeGuiParent()
-    if p and ScreenGui.Parent ~= p then
-        pcall(function() ScreenGui.Parent = p end)
+local function GetCandidateParents()
+    local list = {}
+    if PlayerGui then table.insert(list, PlayerGui) end
+    local ok1, g1 = pcall(function()
+        if type(gethui) == "function" then return gethui() end
+    end)
+    if ok1 and typeof(g1) == "Instance" then
+        table.insert(list, g1)
     end
-    if not ScreenGui.Parent and PlayerGui then
-        pcall(function() ScreenGui.Parent = PlayerGui end)
+    local ok2, g2 = pcall(function() return CoreGui end)
+    if ok2 and typeof(g2) == "Instance" then
+        table.insert(list, g2)
     end
+    return list
 end
 
-task.delay(Settings.SafeMountDelay, AttachScreenGuiSafe)
+local function CleanupOldMenus()
+    for _, root in ipairs(GetCandidateParents()) do
+        pcall(function()
+            for _, child in ipairs(root:GetChildren()) do
+                if child:IsA("ScreenGui") and child ~= ScreenGui then
+                    if child:GetAttribute("_ZK_V6_UI_") or child:GetAttribute("_ZK_V61_UI_") or child:GetAttribute("_ZK_STEALTH_UI_") or child.Name == "ZakaPureUI" then
+                        pcall(function() child:Destroy() end)
+                    end
+                end
+            end
+        end)
+    end
+end
+CleanupOldMenus()
+
+local function MountScreenGuiNow()
+    for _, parentTarget in ipairs(GetCandidateParents()) do
+        local ok = pcall(function()
+            ScreenGui.Parent = parentTarget
+        end)
+        if ok and ScreenGui.Parent == parentTarget then
+            ScreenGui.Enabled = true
+            return true
+        end
+    end
+    return false
+end
+
+MountScreenGuiNow()
 ScreenGui.AncestryChanged:Connect(function(_, parent)
     if not parent then
-        task.delay(0.2, AttachScreenGuiSafe)
+        task.defer(MountScreenGuiNow)
     end
 end)
 
 local GlassAccents = {}
-local GlassFrames = {}
 
 local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
     target.Name = RandId(12)
@@ -270,7 +265,6 @@ local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
     grad.Parent = stroke
 
     table.insert(GlassAccents, grad)
-    table.insert(GlassFrames, {frame = target, baseAlpha = baseAlpha})
 
     local sheen = Instance.new("Frame")
     sheen.Name = RandId(10)
@@ -307,8 +301,7 @@ local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
             end
             if Settings.GlassBreathing then
                 breathPhase = breathPhase + 0.045
-                local wave = math.sin(breathPhase) * 0.035
-                target.BackgroundTransparency = math.clamp(baseAlpha + wave, 0.18, 0.78)
+                target.BackgroundTransparency = math.clamp(baseAlpha + math.sin(breathPhase) * 0.035, 0.18, 0.78)
             end
             grad.Rotation = (grad.Rotation + 1.5) % 360
             pos = pos + 0.014
@@ -600,7 +593,6 @@ local function HookCharacterEvents(char)
         bannerExpireAt = 0
     end
 
-    -- Tự trả trạng thái xuất hồn / bay nếu nhân vật đổi hoặc chết
     if Settings.SoulMode then
         task.defer(function()
             if SetSoulMode then SetSoulMode(false) end
@@ -2246,7 +2238,7 @@ local ModeLabel = Instance.new("TextLabel")
 ModeLabel.Size = UDim2.new(1, -10, 1, 0)
 ModeLabel.Position = UDim2.new(0, 6, 0, 0)
 ModeLabel.BackgroundTransparency = 1
-ModeLabel.Text = "ZAKA v6.0 • SAFE GLASS"
+ModeLabel.Text = "ZAKA v6.1 • MENU READY"
 ModeLabel.Font = Enum.Font.GothamBlack
 ModeLabel.TextSize = 9.5
 ModeLabel.TextColor3 = Color3.fromRGB(245, 250, 255)
@@ -2331,7 +2323,7 @@ local SearchInput = Instance.new("TextBox")
 SearchInput.Size = UDim2.new(1, -14, 1, 0)
 SearchInput.Position = UDim2.new(0, 8, 0, 0)
 SearchInput.BackgroundTransparency = 1
-SearchInput.PlaceholderText = "🔍 Tìm chức năng Zaka v6.0..."
+SearchInput.PlaceholderText = "🔍 Tìm chức năng Zaka v6.1..."
 SearchInput.PlaceholderColor3 = Color3.fromRGB(155, 175, 205)
 SearchInput.Text = ""
 SearchInput.TextColor3 = Color3.fromRGB(245, 250, 255)
@@ -2658,7 +2650,7 @@ for idx, meta in ipairs(TabsMeta) do
     pgLayout.SortOrder = Enum.SortOrder.LayoutOrder
     pgLayout.Parent = pg
 
-    if idx == 1 then -- COMBAT
+    if idx == 1 then
         MakeLiquidCard(pg, "Aimbot Tâm Chuẩn + Mượt Cao", false, function(v)
             Settings.Aimbot = v
             if not v then lockedAimPlayer = nil end
@@ -2718,7 +2710,7 @@ for idx, meta in ipairs(TabsMeta) do
             end)
         end)
 
-    elseif idx == 2 then -- HITBOX
+    elseif idx == 2 then
         MakeLiquidCard(pg, "Mở rộng Hitbox Đầu (Head)", false, function(v) Settings.HitboxHead = v end, function(sub)
             return MakeSubBox(sub, "Kích thước đầu (2 - 50):", Settings.HeadSize, function(txt)
                 local n = tonumber(txt)
@@ -2753,7 +2745,7 @@ for idx, meta in ipairs(TabsMeta) do
             if v then Settings.HitboxHead = false; Settings.HitboxTorso = false; Settings.HitboxWeapon = false; Settings.HitboxLimb = false end
         end)
 
-    elseif idx == 3 then -- VISUAL
+    elseif idx == 3 then
         MakeLiquidCard(pg, "ESP Box (Khung người chơi)", false, function(v) Settings.ESP = v; SyncAllFloatingButtonStates() end, function(sub)
             return MakeSubBox(sub, "Khoảng cách tối đa ESP (mét):", Settings.ESPMaxDist, function(txt)
                 local n = tonumber(txt)
@@ -2795,7 +2787,7 @@ for idx, meta in ipairs(TabsMeta) do
         MakeLiquidCard(pg, "Tự Tối Ưu FPS Khi Đông Người", false, function(v) Settings.SmartCrowdFPS = v end)
         MakeLiquidCard(pg, "Viền Kính Đổi Màu Theo Thông Báo", true, function(v) Settings.ReactiveGlassColor = v end)
 
-    elseif idx == 4 then -- MOVE
+    elseif idx == 4 then
         MakeLiquidCard(pg, "Tăng Tốc Chạy (Speed Mượt & Ổn Định)", false, function(v) SetSpeed(v) end, function(sub)
             return MakeSubBox(sub, "Tốc độ chạy (16 - 500):", Settings.SpeedValue, function(txt)
                 local n = tonumber(txt)
@@ -2839,7 +2831,7 @@ for idx, meta in ipairs(TabsMeta) do
             FlyFloatBtn.Visible = v; SpeedFloatBtn.Visible = v; SoulFloatBtn.Visible = v; DashFloatBtn.Visible = v
         end)
 
-    elseif idx == 5 then -- SOUL/TP
+    elseif idx == 5 then
         MakeLiquidCard(pg, "Xuất Hồn / Nhập Hồn Có Hiệu Ứng VFX", false, function(v) SetSoulMode(v) end, function(sub)
             return MakeSubBox(sub, "Tốc độ bay hồn (10-250), Nhạy xoay (0.1-1):", Settings.SoulSpeed .. ", " .. Settings.SoulSensitivity, function(txt)
                 local sp = string.split(txt, ",")
@@ -2862,7 +2854,7 @@ for idx, meta in ipairs(TabsMeta) do
         end)
         MakeLiquidCard(pg, "Touch TP (Chạm đâu Tele đó)", false, function(v) SetTouchTP(v) end)
 
-    elseif idx == 6 then -- WORLD
+    elseif idx == 6 then
         MakeLiquidCard(pg, "Bring Quái / NPC Lại Gần", false, function(v) SetBringNPC(v) end, function(sub)
             return MakeSubBox(sub, "Khoảng cách đứng trước mặt (1 - 25):", Settings.BringNPCDist, function(txt)
                 local n = tonumber(txt)
@@ -2903,7 +2895,7 @@ for idx, meta in ipairs(TabsMeta) do
             if v then pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer) end) end
         end)
 
-    elseif idx == 7 then -- TROLL
+    elseif idx == 7 then
         MakeLiquidCard(pg, "Spam Chat Tự Động", false, function(v) SetChatSpammer(v) end, function(sub)
             return MakeSubBox(sub, "Nội dung | Giãn cách giây (0.5 - 15):", Settings.SpamMessage .. " | " .. Settings.SpamDelay, function(txt)
                 local sp = string.split(txt, "|")
@@ -2959,7 +2951,7 @@ for idx, meta in ipairs(TabsMeta) do
             end
         end)
 
-    elseif idx == 8 then -- MACROS
+    elseif idx == 8 then
         MakeLiquidCard(pg, "Lướt Nhanh 1 Lần (Quick Dash)", false, function(v)
             if v then PerformDirectionalDash(Settings.DashDistance, 0) end
         end, function(sub)
@@ -2976,7 +2968,18 @@ for idx, meta in ipairs(TabsMeta) do
         end)
         MakeLiquidCard(pg, "Cảnh Báo Máu Thấp Thông Minh", true, function(v) Settings.SmartLowHpAlert = v end)
 
-    elseif idx == 9 then -- SETTING
+    elseif idx == 9 then
+        MakeLiquidCard(pg, "Ép Gắn Lại Menu Nếu Bị Ẩn", false, function(v)
+            if v then
+                MountScreenGuiNow()
+                isExpanded = true
+                WaveLayer.Visible = false
+                AlertLayer.Visible = false
+                BodyHost.Visible = true
+                IslandShell.Visible = true
+                IslandShell.Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H)
+            end
+        end)
         MakeLiquidCard(pg, "Đổi kích thước Menu (Nhỏ/Vừa)", false, nil, function(sub)
             return MakeSubBox(sub, "W, H (mặc định gọn: 454, 382):", "454, 382", function(txt)
                 local s = string.split(txt, ",")
@@ -3415,10 +3418,10 @@ local function MorphMode(targetMode)
     task.delay(0.14, function()
         if activeSurface == targetMode and IslandShell.Parent then
             if targetMode == "MAIN" then
-                ModeLabel.Text = "ZAKA v6.0 • SAFE GLASS"
+                ModeLabel.Text = "ZAKA v6.1 • MENU READY"
                 MainPanel.Visible = true
             elseif targetMode == "DOORS" then
-                ModeLabel.Text = "DOORS v6.0 • SAFE GLASS"
+                ModeLabel.Text = "DOORS v6.1 • MENU READY"
                 DoorsPanel.Visible = true
             end
         end
@@ -3507,8 +3510,8 @@ local function AddLeftRailBtn(shortTitle, modeKey, displayTitle)
     end)
 end
 
-AddLeftRailBtn("Zaka v6", "MAIN", "Menu Chính Zaka v6.0")
-AddLeftRailBtn("DOORS", "DOORS", "Menu DOORS v6.0")
+AddLeftRailBtn("Zaka v6.1", "MAIN", "Menu Chính Zaka v6.1")
+AddLeftRailBtn("DOORS", "DOORS", "Menu DOORS v6.1")
 
 --==============================================================================--
 --                  THU GỌN / MỞ RỘNG BẰNG HIỆU ỨNG CON CÁ                    --
@@ -3590,11 +3593,13 @@ AlertLayer.MouseButton1Click:Connect(function()
     end
 end)
 
-task.delay(Settings.SafeMountDelay, function()
-    AttachScreenGuiSafe()
-    IslandShell.Visible = true
-    BodyHost.Visible = true
-    ShellScale.Scale = 0.88
-    TweenService:Create(ShellScale, T_SPRING, {Scale = 1}):Play()
-    ShowSmartBanner("alert", "✦ Zaka v6.0 • Safe Glass sẵn sàng", 2.0, nil, Color3.fromRGB(115, 225, 255))
-end)
+-- Hiển thị menu ngay lập tức không chờ delay
+MountScreenGuiNow()
+isExpanded = true
+WaveLayer.Visible = false
+AlertLayer.Visible = false
+BodyHost.Visible = true
+IslandShell.Visible = true
+IslandShell.Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H)
+ShellScale.Scale = 0.92
+TweenService:Create(ShellScale, T_SPRING, {Scale = 1}):Play()
