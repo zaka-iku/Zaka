@@ -1,6 +1,15 @@
 --[[
-    ZAKA PURE UI v6.1 - GUARANTEED VISIBLE MENU FIX + FULL v6.0 FEATURES
+    ZAKA PURE UI v6.2 - ANTI-HIDE / ANTI-DESTROY / ANTI-TAMPER MENU + FULL FEATURES
 ]]
+
+local function SafeRun(fn, ...)
+    if type(fn) ~= "function" then return false end
+    local ok, err = pcall(fn, ...)
+    if not ok then
+        warn("[Zaka v6.2 SafeRun]: " .. tostring(err))
+    end
+    return ok
+end
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -15,20 +24,19 @@ local Workspace = game:GetService("Workspace")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
-local PlayerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10)
+local PlayerGui = LocalPlayer and (LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 5))
 
 local function RandId(len)
     len = len or 14
     local pool = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     local out = table.create(len)
     for i = 1, len do
-        local idx = math.random(1, #pool)
-        out[i] = string.sub(pool, idx, idx)
+        out[i] = string.sub(pool, math.random(1, #pool), math.random(1, #pool))
     end
     return table.concat(out)
 end
 
-local SESSION_KEY = "_ZKV61_" .. RandId(10)
+local SESSION_KEY = "_ZKV62_" .. RandId(10)
 
 --==============================================================================--
 --                            CẤU HÌNH HỆ THỐNG (SETTINGS)                       --
@@ -147,7 +155,7 @@ local Settings = {
     DoorsGunAimbot = false,
 
     ChatSpammer = false,
-    SpamMessage = "A rá a rá - Zaka v6.1",
+    SpamMessage = "A rá a rá - Zaka v6.2",
     SpamDelay = 2,
     Invisible = false,
     FlingMe = false,
@@ -160,16 +168,40 @@ local Settings = {
     SmartLowHpAlert = true,
     LowHpThreshold = 25,
     SmartProximityAlert = true,
+
+    -- Anti Menu Settings
+    AntiMenuHide = true,
+    AntiMenuDestroy = true,
+    AntiMenuLockTopOrder = true,
 }
 
 --==============================================================================--
---             KHỞI TẠO SCREENGUI ĐA TẦNG ĐẢM BẢO HIỂN THỊ MENU               --
+--          HỆ THỐNG MOUNT ĐA TẦNG + ANTI-HIDE / ANTI-DESTROY CHO MENU        --
 --==============================================================================--
-local T_LIQUID_OPEN  = TweenInfo.new(0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local T_LIQUID_CLOSE = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
+local T_LIQUID_OPEN  = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local T_LIQUID_CLOSE = TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
 local T_TENSION      = TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local T_SPRING       = TweenInfo.new(0.30, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local T_SPRING       = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local T_PILL         = TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+
+local function GetCandidateParents()
+    local list = {}
+    SafeRun(function()
+        if type(gethui) == "function" then
+            local g = gethui()
+            if typeof(g) == "Instance" then table.insert(list, g) end
+        end
+    end)
+    if PlayerGui and typeof(PlayerGui) == "Instance" then
+        table.insert(list, PlayerGui)
+    end
+    SafeRun(function()
+        if typeof(CoreGui) == "Instance" then
+            table.insert(list, CoreGui)
+        end
+    end)
+    return list
+end
 
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = RandId(16)
@@ -178,31 +210,15 @@ ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.DisplayOrder = 2147483647
 ScreenGui.Enabled = true
-ScreenGui:SetAttribute("_ZK_V61_UI_", true)
+ScreenGui:SetAttribute("_ZK_V62_UI_", true)
 ScreenGui:SetAttribute("_ZK_SID_", SESSION_KEY)
-
-local function GetCandidateParents()
-    local list = {}
-    if PlayerGui then table.insert(list, PlayerGui) end
-    local ok1, g1 = pcall(function()
-        if type(gethui) == "function" then return gethui() end
-    end)
-    if ok1 and typeof(g1) == "Instance" then
-        table.insert(list, g1)
-    end
-    local ok2, g2 = pcall(function() return CoreGui end)
-    if ok2 and typeof(g2) == "Instance" then
-        table.insert(list, g2)
-    end
-    return list
-end
 
 local function CleanupOldMenus()
     for _, root in ipairs(GetCandidateParents()) do
-        pcall(function()
+        SafeRun(function()
             for _, child in ipairs(root:GetChildren()) do
                 if child:IsA("ScreenGui") and child ~= ScreenGui then
-                    if child:GetAttribute("_ZK_V6_UI_") or child:GetAttribute("_ZK_V61_UI_") or child:GetAttribute("_ZK_STEALTH_UI_") or child.Name == "ZakaPureUI" then
+                    if child:GetAttribute("_ZK_V6_UI_") or child:GetAttribute("_ZK_V61_UI_") or child:GetAttribute("_ZK_V62_UI_") or child:GetAttribute("_ZK_STEALTH_UI_") or child.Name == "ZakaPureUI" then
                         pcall(function() child:Destroy() end)
                     end
                 end
@@ -213,12 +229,16 @@ end
 CleanupOldMenus()
 
 local function MountScreenGuiNow()
+    if not ScreenGui or not ScreenGui.Parent and ScreenGui == nil then return false end
     for _, parentTarget in ipairs(GetCandidateParents()) do
         local ok = pcall(function()
             ScreenGui.Parent = parentTarget
         end)
         if ok and ScreenGui.Parent == parentTarget then
             ScreenGui.Enabled = true
+            if Settings.AntiMenuLockTopOrder then
+                ScreenGui.DisplayOrder = 2147483647
+            end
             return true
         end
     end
@@ -226,11 +246,6 @@ local function MountScreenGuiNow()
 end
 
 MountScreenGuiNow()
-ScreenGui.AncestryChanged:Connect(function(_, parent)
-    if not parent then
-        task.defer(MountScreenGuiNow)
-    end
-end)
 
 local GlassAccents = {}
 
@@ -289,25 +304,27 @@ local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
         local pos = -0.45
         local hue = 0
         local breathPhase = math.random() * math.pi * 2
-        while target.Parent and ScreenGui.Parent do
-            if Settings.RainbowGlass then
-                hue = (hue + 0.008) % 1
-                local rc = Color3.fromHSV(hue, 0.72, 1)
-                grad.Color = ColorSequence.new({
-                    ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
-                    ColorSequenceKeypoint.new(0.5, rc),
-                    ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 255, 255))
-                })
-            end
-            if Settings.GlassBreathing then
-                breathPhase = breathPhase + 0.045
-                target.BackgroundTransparency = math.clamp(baseAlpha + math.sin(breathPhase) * 0.035, 0.18, 0.78)
-            end
-            grad.Rotation = (grad.Rotation + 1.5) % 360
-            pos = pos + 0.014
-            if pos > 1.4 then pos = -0.45 end
-            sheen.Position = UDim2.new(pos, 0, -0.6, 0)
-            task.wait(0.03)
+        while target and target.Parent and ScreenGui and ScreenGui.Parent do
+            SafeRun(function()
+                if Settings.RainbowGlass then
+                    hue = (hue + 0.008) % 1
+                    local rc = Color3.fromHSV(hue, 0.72, 1)
+                    grad.Color = ColorSequence.new({
+                        ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
+                        ColorSequenceKeypoint.new(0.5, rc),
+                        ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 255, 255))
+                    })
+                end
+                if Settings.GlassBreathing then
+                    breathPhase = breathPhase + 0.045
+                    target.BackgroundTransparency = math.clamp(baseAlpha + math.sin(breathPhase) * 0.035, 0.18, 0.78)
+                end
+                grad.Rotation = (grad.Rotation + 1.5) % 360
+                pos = pos + 0.014
+                if pos > 1.4 then pos = -0.45 end
+                sheen.Position = UDim2.new(pos, 0, -0.6, 0)
+            end)
+            task.wait(0.035)
         end
     end)
 
@@ -325,6 +342,7 @@ local TOP_OFFSET = 14
 local isExpanded = true
 local isMorphing = false
 local activeSurface = "MAIN"
+local manualUnloadRequested = false
 
 local IslandShell = Instance.new("Frame")
 IslandShell.Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H)
@@ -576,6 +594,47 @@ end
 
 local SetSoulMode, SetFly, SetSpeed, SetNoclip
 local SyncAllFloatingButtonStates
+local BodyHost
+
+-- Anti-Hide / Anti-Destroy / Anti-Tamper Loop
+ScreenGui.AncestryChanged:Connect(function(_, parent)
+    if manualUnloadRequested then return end
+    if Settings.AntiMenuDestroy and not parent then
+        task.defer(MountScreenGuiNow)
+    end
+end)
+
+task.spawn(function()
+    while not manualUnloadRequested do
+        SafeRun(function()
+            if Settings.AntiMenuDestroy and (not ScreenGui or not ScreenGui.Parent) then
+                MountScreenGuiNow()
+            end
+            if Settings.AntiMenuHide and ScreenGui and ScreenGui.Parent then
+                if not ScreenGui.Enabled then
+                    ScreenGui.Enabled = true
+                end
+                if Settings.AntiMenuLockTopOrder and ScreenGui.DisplayOrder ~= 2147483647 then
+                    ScreenGui.DisplayOrder = 2147483647
+                end
+                if IslandShell and IslandShell.Parent then
+                    if not IslandShell.Visible then
+                        IslandShell.Visible = true
+                    end
+                    if isExpanded and not isMorphing then
+                        if BodyHost and not BodyHost.Visible then
+                            BodyHost.Visible = true
+                        end
+                        if IslandShell.Size.X.Offset < 200 then
+                            IslandShell.Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H)
+                        end
+                    end
+                end
+            end
+        end)
+        task.wait(0.35)
+    end
+end)
 
 local function HookCharacterEvents(char)
     if not char then return end
@@ -635,12 +694,14 @@ local function HookCharacterEvents(char)
     end)
 end
 
-if LocalPlayer.Character then task.spawn(HookCharacterEvents, LocalPlayer.Character) end
-LocalPlayer.CharacterAdded:Connect(function(c) task.spawn(HookCharacterEvents, c) end)
+if LocalPlayer and LocalPlayer.Character then task.spawn(HookCharacterEvents, LocalPlayer.Character) end
+if LocalPlayer then
+    LocalPlayer.CharacterAdded:Connect(function(c) task.spawn(HookCharacterEvents, c) end)
+end
 
 local trackedTargets = {}
 local function RegisterKillWatch(model)
-    if not model or model == LocalPlayer.Character or trackedTargets[model] then return end
+    if not model or model == (LocalPlayer and LocalPlayer.Character) or trackedTargets[model] then return end
     local hum = model:FindFirstChildOfClass("Humanoid")
     if not hum then return end
     trackedTargets[model] = {hum = hum, lastHp = hum.Health, counted = false}
@@ -649,7 +710,7 @@ local function RegisterKillWatch(model)
         local rec = trackedTargets[model]
         if not rec or rec.counted then return end
         if rec.lastHp > 0 and hp <= 0 then
-            local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            local myRoot = LocalPlayer and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
             local tRoot = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Torso") or model:FindFirstChild("Head")
             local dist = (myRoot and tRoot) and (myRoot.Position - tRoot.Position).Magnitude or 999
             if dist <= 120 then
@@ -675,50 +736,52 @@ end)
 local wavePhase = 0
 local ripplePhase = 0
 RunService.Heartbeat:Connect(function(dt)
-    if not IslandShell.Parent or not ScreenGui.Parent then return end
-    wavePhase = wavePhase + dt * 9.5
-    ripplePhase = (ripplePhase + dt * 1.45) % 1
+    if manualUnloadRequested or not IslandShell or not IslandShell.Parent or not ScreenGui or not ScreenGui.Parent then return end
+    SafeRun(function()
+        wavePhase = wavePhase + dt * 9.5
+        ripplePhase = (ripplePhase + dt * 1.45) % 1
 
-    if isExpanded then
-        WaveLayer.Visible = false
-        AlertLayer.Visible = false
-        return
-    end
-
-    if currentBannerType == "respawn" and os.clock() < respawnEndClock then
-        local rem = math.max(0, respawnEndClock - os.clock())
-        AlertCaption.Text = string.format("Bị hạ • Hồi sinh sau %.1fs", rem)
-        ProgressBg.Visible = true
-        ProgressFill.Size = UDim2.new(math.clamp(rem / math.max(0.1, respawnTotalSec), 0, 1), 0, 1, 0)
-        AlertLayer.Visible = true
-        WaveLayer.Visible = false
-        return
-    end
-
-    if AlertLayer.Visible and os.clock() >= bannerExpireAt then
-        currentBannerType = nil
-        AlertLayer.Visible = false
-        WaveLayer.Visible = true
-        SetReactiveTint(Color3.fromRGB(115, 225, 255))
-        TweenService:Create(IslandShell, TweenInfo.new(0.22, Enum.EasingStyle.Quint), {
-            Size = UDim2.new(0, ISLAND_W, 0, ISLAND_H)
-        }):Play()
-    elseif not AlertLayer.Visible then
-        WaveLayer.Visible = true
-    end
-
-    if WaveLayer.Visible then
-        for i, bar in ipairs(bars) do
-            local d = math.abs(i - (BAR_COUNT + 1) / 2)
-            local env = 1 - d * 0.15
-            local amp = math.abs(math.sin(wavePhase + i * 0.9)) * env
-            bar.Size = UDim2.new(0, 3, 0, 4 + amp * 15)
-            bar.BackgroundColor3 = Color3.fromRGB(math.floor(110 + amp * 125), math.floor(195 + amp * 55), 255)
+        if isExpanded then
+            WaveLayer.Visible = false
+            AlertLayer.Visible = false
+            return
         end
-        local sc = 0.65 + ripplePhase * 1.45
-        TensionRing.Size = UDim2.new(0, 18 * sc, 0, 18 * sc)
-        TensionStroke.Transparency = 0.12 + ripplePhase * 0.88
-    end
+
+        if currentBannerType == "respawn" and os.clock() < respawnEndClock then
+            local rem = math.max(0, respawnEndClock - os.clock())
+            AlertCaption.Text = string.format("Bị hạ • Hồi sinh sau %.1fs", rem)
+            ProgressBg.Visible = true
+            ProgressFill.Size = UDim2.new(math.clamp(rem / math.max(0.1, respawnTotalSec), 0, 1), 0, 1, 0)
+            AlertLayer.Visible = true
+            WaveLayer.Visible = false
+            return
+        end
+
+        if AlertLayer.Visible and os.clock() >= bannerExpireAt then
+            currentBannerType = nil
+            AlertLayer.Visible = false
+            WaveLayer.Visible = true
+            SetReactiveTint(Color3.fromRGB(115, 225, 255))
+            TweenService:Create(IslandShell, TweenInfo.new(0.22, Enum.EasingStyle.Quint), {
+                Size = UDim2.new(0, ISLAND_W, 0, ISLAND_H)
+            }):Play()
+        elseif not AlertLayer.Visible then
+            WaveLayer.Visible = true
+        end
+
+        if WaveLayer.Visible then
+            for i, bar in ipairs(bars) do
+                local d = math.abs(i - (BAR_COUNT + 1) / 2)
+                local env = 1 - d * 0.15
+                local amp = math.abs(math.sin(wavePhase + i * 0.9)) * env
+                bar.Size = UDim2.new(0, 3, 0, 4 + amp * 15)
+                bar.BackgroundColor3 = Color3.fromRGB(math.floor(110 + amp * 125), math.floor(195 + amp * 55), 255)
+            end
+            local sc = 0.65 + ripplePhase * 1.45
+            TensionRing.Size = UDim2.new(0, 18 * sc, 0, 18 * sc)
+            TensionStroke.Transparency = 0.12 + ripplePhase * 0.88
+        end
+    end)
 end)
 
 --==============================================================================--
@@ -744,7 +807,7 @@ local OriginalGravity = Workspace.Gravity
 
 local function SpawnSoulRingVFX(worldPos, color3, startRadius, endRadius, duration)
     if not Settings.SoulVFXEnabled then return end
-    pcall(function()
+    SafeRun(function()
         local ring = Instance.new("Part")
         ring.Name = RandId(10)
         ring.Shape = Enum.PartType.Ball
@@ -803,7 +866,7 @@ local function EnterSoulProjection()
     Settings.SoulMode = true
     if SoulConn then SoulConn:Disconnect() SoulConn = nil end
 
-    pcall(function()
+    SafeRun(function()
         local char = LocalPlayer.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
         local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -848,7 +911,7 @@ local function EnterSoulProjection()
         end
 
         SoulConn = RunService.RenderStepped:Connect(function(dt)
-            pcall(function()
+            SafeRun(function()
                 local c = Workspace.CurrentCamera
                 local h = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
                 local r = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
@@ -913,7 +976,7 @@ local function ReturnSoulToBody(toSoulSpot)
     SoulDragInput = nil
     SoulLastDragPos = nil
 
-    pcall(function()
+    SafeRun(function()
         local char = LocalPlayer.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
         local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -975,7 +1038,7 @@ local lastDashClock = 0
 
 local function SpawnDashGhost(root)
     if not Settings.DashTrailEffect or not root or not root.Parent then return end
-    pcall(function()
+    SafeRun(function()
         local p = Instance.new("Part")
         p.Name = RandId(10)
         p.Size = Vector3.new(2.2, 3.2, 1.2)
@@ -1008,7 +1071,7 @@ local function PerformDirectionalDash(distanceStuds, sideFactor)
     if now - lastDashClock < Settings.DashCooldown then return end
     lastDashClock = now
 
-    pcall(function()
+    SafeRun(function()
         local char = LocalPlayer.Character
         local root = char and char:FindFirstChild("HumanoidRootPart")
         local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -1193,7 +1256,7 @@ local function StopFlyRig()
     if FlyConn then FlyConn:Disconnect() FlyConn = nil end
     if BodyGyro then pcall(function() BodyGyro:Destroy() end) BodyGyro = nil end
     if BodyVelocity then pcall(function() BodyVelocity:Destroy() end) BodyVelocity = nil end
-    pcall(function()
+    SafeRun(function()
         local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
         if root then
             root.AssemblyLinearVelocity = Vector3.zero
@@ -1309,7 +1372,7 @@ SetSpeed = function(state)
     if state then
         SpeedConn = RunService.RenderStepped:Connect(function()
             if not Settings.Speed or Settings.SoulMode then return end
-            pcall(function()
+            SafeRun(function()
                 local char = LocalPlayer.Character
                 local hum = char and char:FindFirstChildOfClass("Humanoid")
                 local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -1333,7 +1396,7 @@ SetSpeed = function(state)
             end)
         end)
     else
-        pcall(function()
+        SafeRun(function()
             local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
             if hum and hum.Health > 0 then
                 hum.WalkSpeed = 16
@@ -1351,7 +1414,7 @@ local function SetWallPullTP(state)
         WallPullConn = RunService.Heartbeat:Connect(function()
             if not Settings.WallPullTP or Settings.SoulMode or Settings.Fly then return end
             if os.clock() - lastWallPullClock < 0.16 then return end
-            pcall(function()
+            SafeRun(function()
                 local char = LocalPlayer.Character
                 local root = char and char:FindFirstChild("HumanoidRootPart")
                 local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -1387,7 +1450,7 @@ local function SetAntiApproachFling(state)
     if state then
         FlingNearConn = RunService.Heartbeat:Connect(function()
             if not Settings.AntiApproachFling or Settings.SoulMode then return end
-            pcall(function()
+            SafeRun(function()
                 local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if not myRoot then return end
                 for _, plr in ipairs(Players:GetPlayers()) do
@@ -1414,7 +1477,7 @@ local function SetFlingAura(state)
     if state then
         FlingAuraConn = RunService.Heartbeat:Connect(function()
             if not Settings.FlingAura or Settings.SoulMode then return end
-            pcall(function()
+            SafeRun(function()
                 local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if not myRoot then return end
                 for _, plr in ipairs(Players:GetPlayers()) do
@@ -1454,7 +1517,7 @@ local function SetAirPlatform(state)
             if airStepPart then airStepPart.CanCollide = false end
             return
         end
-        pcall(function()
+        SafeRun(function()
             local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
             if root and airStepPart then
                 airStepPart.CanCollide = true
@@ -1469,7 +1532,7 @@ SetNoclip = function(state)
     if NoclipConn then NoclipConn:Disconnect() NoclipConn = nil end
     if state then
         NoclipConn = RunService.Stepped:Connect(function()
-            pcall(function()
+            SafeRun(function()
                 local char = LocalPlayer.Character
                 if char then
                     for _, part in ipairs(char:GetDescendants()) do
@@ -1488,7 +1551,7 @@ local function SetTouchTP(state)
     if state then
         TouchTPConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
             if not gameProcessed and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-                pcall(function()
+                SafeRun(function()
                     local m = LocalPlayer:GetMouse()
                     if Settings.TouchTP and m and m.Hit then
                         local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
@@ -1508,7 +1571,7 @@ local function SetWaterWalk(state)
     if WaterConn then WaterConn:Disconnect() WaterConn = nil end
     if state then
         WaterConn = RunService.RenderStepped:Connect(function()
-            pcall(function()
+            SafeRun(function()
                 local char = LocalPlayer.Character
                 local root = char and char:FindFirstChild("HumanoidRootPart")
                 if root then
@@ -1529,7 +1592,7 @@ local function SetSpiderClimb(state)
     if SpiderConn then SpiderConn:Disconnect() SpiderConn = nil end
     if state then
         SpiderConn = RunService.RenderStepped:Connect(function()
-            pcall(function()
+            SafeRun(function()
                 local char = LocalPlayer.Character
                 local root = char and char:FindFirstChild("HumanoidRootPart")
                 if root then
@@ -1565,7 +1628,7 @@ local function SetBringNPC(state)
     if BringNPCConn then BringNPCConn:Disconnect() BringNPCConn = nil end
     if state then
         BringNPCConn = RunService.RenderStepped:Connect(function()
-            pcall(function()
+            SafeRun(function()
                 local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if not myRoot then return end
                 for _, obj in ipairs(Workspace:GetChildren()) do
@@ -1588,7 +1651,7 @@ local function SetBringMod(state)
     if BringModConn then BringModConn:Disconnect() BringModConn = nil end
     if state then
         BringModConn = RunService.RenderStepped:Connect(function()
-            pcall(function()
+            SafeRun(function()
                 local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if not myRoot then return end
                 for _, desc in ipairs(Workspace:GetChildren()) do
@@ -1610,7 +1673,7 @@ local function SetBringPlayer(state)
     if BringPlayerConn then BringPlayerConn:Disconnect() BringPlayerConn = nil end
     if state then
         BringPlayerConn = RunService.RenderStepped:Connect(function()
-            pcall(function()
+            SafeRun(function()
                 local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if not myRoot then return end
                 for _, plr in ipairs(Players:GetPlayers()) do
@@ -1653,7 +1716,7 @@ local function SetTargetStrafe(state)
     if state then
         local angle = 0
         StrafeConn = RunService.RenderStepped:Connect(function()
-            pcall(function()
+            SafeRun(function()
                 local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if not myRoot then return end
                 local target, minDist = nil, 9999
@@ -1683,7 +1746,7 @@ local function SetClosestEnemyRadar(state)
         local lastPing = 0
         RadarConn = RunService.Heartbeat:Connect(function()
             if not Settings.ClosestEnemyRadar or os.clock() - lastPing < 2.2 then return end
-            pcall(function()
+            SafeRun(function()
                 local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if not myRoot then return end
                 local bestPlr, bestD = nil, Settings.RadarRange
@@ -1709,15 +1772,17 @@ local function SetClosestEnemyRadar(state)
 end
 
 pcall(function()
-    LocalPlayer.Idled:Connect(function()
-        VirtualUser:CaptureController()
-        VirtualUser:ClickButton2(Vector2.new())
-    end)
+    if LocalPlayer then
+        LocalPlayer.Idled:Connect(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new())
+        end)
+    end
 end)
 
 UserInputService.JumpRequest:Connect(function()
     if Settings.InfiniteJump and not Settings.SoulMode then
-        pcall(function()
+        SafeRun(function()
             local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
             if hum and hum.Health > 0 then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
         end)
@@ -1725,7 +1790,7 @@ UserInputService.JumpRequest:Connect(function()
 end)
 
 local function ApplyLightingStates()
-    pcall(function()
+    SafeRun(function()
         if Settings.DoorsFullbright or Settings.Fullbright then
             Lighting.Ambient = Color3.new(1, 1, 1)
             Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
@@ -1761,8 +1826,8 @@ end
 
 local lastAuraPulseClock = 0
 RunService.RenderStepped:Connect(function()
-    pcall(function()
-        local char = LocalPlayer.Character
+    SafeRun(function()
+        local char = LocalPlayer and LocalPlayer.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
         local root = char and char:FindFirstChild("HumanoidRootPart")
         if hum and hum.Health > 0 and not Settings.SoulMode then
@@ -1802,7 +1867,7 @@ RunService.RenderStepped:Connect(function()
 end)
 
 RunService.RenderStepped:Connect(function()
-    pcall(function()
+    SafeRun(function()
         for _, plr in ipairs(Players:GetPlayers()) do
             if plr ~= LocalPlayer and plr.Character then
                 local char = plr.Character
@@ -1852,7 +1917,7 @@ end)
 local hasDrawing = pcall(function() return Drawing and Drawing.new end)
 local FOVCircle, CrosshairVertical, CrosshairHorizontal
 if hasDrawing then
-    pcall(function()
+    SafeRun(function()
         FOVCircle = Drawing.new("Circle")
         FOVCircle.Thickness = 1.6
         FOVCircle.NumSides = 72
@@ -1935,7 +2000,7 @@ local function GetBestHeadTarget()
 end
 
 local function IsHoldingWeaponTool()
-    local char = LocalPlayer.Character
+    local char = LocalPlayer and LocalPlayer.Character
     if not char then return false end
     return char:FindFirstChildOfClass("Tool") ~= nil
 end
@@ -1947,7 +2012,7 @@ local function GetClosestMobWorldPos(maxFov)
     local bestPos, shortest = nil, (maxFov or Settings.GunMobFOV)
 
     for _, obj in ipairs(Workspace:GetChildren()) do
-        if obj:IsA("Model") and obj ~= LocalPlayer.Character and not Players:GetPlayerFromCharacter(obj) then
+        if obj:IsA("Model") and obj ~= (LocalPlayer and LocalPlayer.Character) and not Players:GetPlayerFromCharacter(obj) then
             local hum = obj:FindFirstChildOfClass("Humanoid")
             local targetPart = obj:FindFirstChild("Head") or obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChild("Torso") or obj:FindFirstChildWhichIsA("BasePart")
             if targetPart and targetPart:IsA("BasePart") and (not hum or hum.Health > 0) then
@@ -1973,10 +2038,10 @@ local function GetClosestMobWorldPos(maxFov)
 end
 
 if hookmetamethod and newcclosure and checkcaller then
-    pcall(function()
+    SafeRun(function()
         local oldIndex
         oldIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
-            if not checkcaller() and Settings.SilentAim and self == LocalPlayer:GetMouse() and tostring(key) == "Hit" then
+            if not checkcaller() and Settings.SilentAim and LocalPlayer and self == LocalPlayer:GetMouse() and tostring(key) == "Hit" then
                 local targetPos = GetBestHeadTarget()
                 if targetPos then return CFrame.new(targetPos) end
             end
@@ -1986,7 +2051,7 @@ if hookmetamethod and newcclosure and checkcaller then
 end
 
 RunService.RenderStepped:Connect(function(dt)
-    pcall(function()
+    SafeRun(function()
         local cam = Workspace.CurrentCamera
         if not cam then return end
         local center = GetScreenCenter(cam)
@@ -2040,7 +2105,7 @@ RunService.RenderStepped:Connect(function(dt)
             end
         end
 
-        if Settings.SpinBot and not Settings.SoulMode and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        if Settings.SpinBot and not Settings.SoulMode and LocalPlayer and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
             LocalPlayer.Character.HumanoidRootPart.CFrame = LocalPlayer.Character.HumanoidRootPart.CFrame * CFrame.Angles(0, math.rad(Settings.SpinSpeed), 0)
         end
 
@@ -2130,7 +2195,7 @@ end)
 --==============================================================================--
 --       GIAO DIỆN CHÍNH 9 TAB + VUỐT TAB + KÉO CUỘN + KÉO THẢ KHUNG         --
 --==============================================================================--
-local BodyHost = Instance.new("Frame")
+BodyHost = Instance.new("Frame")
 BodyHost.Name = RandId(10)
 BodyHost.Size = UDim2.new(1, 0, 1, 0)
 BodyHost.BackgroundTransparency = 1
@@ -2238,7 +2303,7 @@ local ModeLabel = Instance.new("TextLabel")
 ModeLabel.Size = UDim2.new(1, -10, 1, 0)
 ModeLabel.Position = UDim2.new(0, 6, 0, 0)
 ModeLabel.BackgroundTransparency = 1
-ModeLabel.Text = "ZAKA v6.1 • MENU READY"
+ModeLabel.Text = "ZAKA v6.2 • ANTI MENU ON"
 ModeLabel.Font = Enum.Font.GothamBlack
 ModeLabel.TextSize = 9.5
 ModeLabel.TextColor3 = Color3.fromRGB(245, 250, 255)
@@ -2323,7 +2388,7 @@ local SearchInput = Instance.new("TextBox")
 SearchInput.Size = UDim2.new(1, -14, 1, 0)
 SearchInput.Position = UDim2.new(0, 8, 0, 0)
 SearchInput.BackgroundTransparency = 1
-SearchInput.PlaceholderText = "🔍 Tìm chức năng Zaka v6.1..."
+SearchInput.PlaceholderText = "🔍 Tìm chức năng Zaka v6.2..."
 SearchInput.PlaceholderColor3 = Color3.fromRGB(155, 175, 205)
 SearchInput.Text = ""
 SearchInput.TextColor3 = Color3.fromRGB(245, 250, 255)
@@ -2552,7 +2617,7 @@ local function MakeLiquidCard(parent, titleText, defaultState, callback, buildSu
         TweenService:Create(swDot, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
             Position = enabled and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
         }):Play()
-        if callback then pcall(callback, enabled) end
+        if callback then SafeRun(callback, enabled) end
     end)
 
     local subHolder = Instance.new("Frame")
@@ -2611,7 +2676,7 @@ local function MakeSubBox(subParent, hintText, initVal, onCommit)
     Instance.new("UICorner", box).CornerRadius = UDim.new(0, 10)
 
     box.FocusLost:Connect(function()
-        pcall(onCommit, box.Text)
+        SafeRun(onCommit, box.Text)
     end)
     return 42
 end
@@ -2969,14 +3034,32 @@ for idx, meta in ipairs(TabsMeta) do
         MakeLiquidCard(pg, "Cảnh Báo Máu Thấp Thông Minh", true, function(v) Settings.SmartLowHpAlert = v end)
 
     elseif idx == 9 then
-        MakeLiquidCard(pg, "Ép Gắn Lại Menu Nếu Bị Ẩn", false, function(v)
+        MakeLiquidCard(pg, "Anti-Hide / Chống Ép Ẩn Menu", true, function(v)
+            Settings.AntiMenuHide = v
             if v then
                 MountScreenGuiNow()
+                IslandShell.Visible = true
+                BodyHost.Visible = isExpanded
+            end
+        end)
+        MakeLiquidCard(pg, "Anti-Destroy / Tự Gắn Lại Menu", true, function(v)
+            Settings.AntiMenuDestroy = v
+            if v then MountScreenGuiNow() end
+        end)
+        MakeLiquidCard(pg, "Anti-Overlap / Khóa DisplayOrder Cao", true, function(v)
+            Settings.AntiMenuLockTopOrder = v
+            if v and ScreenGui then ScreenGui.DisplayOrder = 2147483647 end
+        end)
+        MakeLiquidCard(pg, "Ép Gắn Lại Menu Ngay Lập Tức", false, function(v)
+            if v then
+                MountScreenGuiNow()
+                CleanupOldMenus()
                 isExpanded = true
                 WaveLayer.Visible = false
                 AlertLayer.Visible = false
                 BodyHost.Visible = true
                 IslandShell.Visible = true
+                IslandShell.Position = UDim2.new(0.5, 0, 0, TOP_OFFSET)
                 IslandShell.Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H)
             end
         end)
@@ -2992,11 +3075,6 @@ for idx, meta in ipairs(TabsMeta) do
                 end
             end)
         end)
-        MakeLiquidCard(pg, "Đặt Lại Vị Trí Menu Về Giữa Trên", false, function(v)
-            if v then
-                IslandShell.Position = UDim2.new(0.5, 0, 0, TOP_OFFSET)
-            end
-        end)
         MakeLiquidCard(pg, "Test thông báo 'A rá a rá' khi hạ gục", false, function(v)
             if v then ShowSmartBanner("kill", "A rá a rá! Hạ gục mục tiêu", 2.4, nil, Color3.fromRGB(95, 240, 165)) end
         end)
@@ -3005,6 +3083,7 @@ for idx, meta in ipairs(TabsMeta) do
         end)
         MakeLiquidCard(pg, "Xoá Giao Diện Sạch (Safe Unload)", false, function(v)
             if v then
+                manualUnloadRequested = true
                 SetSoulMode(false); SetFly(false); SetSpeed(false); SetWallPullTP(false); SetAntiApproachFling(false); SetAirPlatform(false); SetFlingAura(false)
                 pcall(function() ScreenGui:Destroy() end)
             end
@@ -3187,7 +3266,7 @@ local isUndergroundHidden = false
 local savedSurfaceCFrame = nil
 
 local function IsPlayerInsideCloset()
-    local char = LocalPlayer.Character
+    local char = LocalPlayer and LocalPlayer.Character
     if not char then return false end
     if char:GetAttribute("Hiding") == true or char:GetAttribute("InCloset") == true then
         return true
@@ -3212,8 +3291,8 @@ local function IsPlayerInsideCloset()
 end
 
 local function SetUndergroundHideState(shouldHide)
-    pcall(function()
-        local char = LocalPlayer.Character
+    SafeRun(function()
+        local char = LocalPlayer and LocalPlayer.Character
         local root = char and char:FindFirstChild("HumanoidRootPart")
         local hum = char and char:FindFirstChildOfClass("Humanoid")
         if not root or not hum or hum.Health <= 0 then return end
@@ -3248,10 +3327,10 @@ local function SetUndergroundHideState(shouldHide)
 end
 
 task.spawn(function()
-    while ScreenGui.Parent do
-        pcall(function()
+    while not manualUnloadRequested do
+        SafeRun(function()
             local rooms = Workspace:FindFirstChild("CurrentRooms")
-            local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            local root = LocalPlayer and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
             activeDoorsMobPositions = {}
 
             if doorEspOn and rooms then
@@ -3418,10 +3497,10 @@ local function MorphMode(targetMode)
     task.delay(0.14, function()
         if activeSurface == targetMode and IslandShell.Parent then
             if targetMode == "MAIN" then
-                ModeLabel.Text = "ZAKA v6.1 • MENU READY"
+                ModeLabel.Text = "ZAKA v6.2 • ANTI MENU ON"
                 MainPanel.Visible = true
             elseif targetMode == "DOORS" then
-                ModeLabel.Text = "DOORS v6.1 • MENU READY"
+                ModeLabel.Text = "DOORS v6.2 • ANTI MENU ON"
                 DoorsPanel.Visible = true
             end
         end
@@ -3510,8 +3589,8 @@ local function AddLeftRailBtn(shortTitle, modeKey, displayTitle)
     end)
 end
 
-AddLeftRailBtn("Zaka v6.1", "MAIN", "Menu Chính Zaka v6.1")
-AddLeftRailBtn("DOORS", "DOORS", "Menu DOORS v6.1")
+AddLeftRailBtn("Zaka v6.2", "MAIN", "Menu Chính Zaka v6.2")
+AddLeftRailBtn("DOORS", "DOORS", "Menu DOORS v6.2")
 
 --==============================================================================--
 --                  THU GỌN / MỞ RỘNG BẰNG HIỆU ỨNG CON CÁ                    --
@@ -3593,7 +3672,7 @@ AlertLayer.MouseButton1Click:Connect(function()
     end
 end)
 
--- Hiển thị menu ngay lập tức không chờ delay
+-- Hiển thị menu ngay lập tức và kích hoạt Anti Menu
 MountScreenGuiNow()
 isExpanded = true
 WaveLayer.Visible = false
