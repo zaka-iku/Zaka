@@ -1,8 +1,10 @@
 --[[
-    ZAKA PURE UI v3.2 - LIQUID GLASS DYNAMIC ISLAND
-    - Head Lock near-instant snap + optional micro-jitter (AimbotJitter)
-    - Auto-switch immediately to next valid target in FOV when current target dies/exits FOV
-    - High anti-menu stealth + touch-stable 360 Fly & Speed
+    ZAKA PURE UI v4.0 - COMPACT ROUNDED LIQUID GLASS + DOORS OVERHAUL
+    - Compact rounded menu (448x376) with drag-to-move, swipe tabs, and smooth touch scroll
+    - True screen-center Aimbot + instant Head lock + auto target switch + TikTok "A rá a rá" kill banner
+    - DOORS: wider entity/item ESP + instant spawn/incoming alerts + underground auto-hide when not in closet
+      (excludes Seek & Screech, auto surfaces when clear) + gun entity aimbot
+    - Wall-pull bypass (non-noclip), proximity fling-away, Bring Mob/Mod/Player, and expanded tabs/features
 ]]
 
 local Players = game:GetService("Players")
@@ -62,35 +64,24 @@ end)
 --                            CẤU HÌNH HỆ THỐNG (SETTINGS)                       --
 --==============================================================================--
 local Settings = {
-    -- Combat & Aimbot (Bám Đầu nhanh + Rung nhẹ tùy chỉnh + Tự đổi mục tiêu)
+    -- Combat & Aimbot
     Aimbot = false,
-    AimbotFOV = 150,
-    AimbotSmooth = 0.92,
-    AimbotHeadOffset = 0.18,
-    AimbotJitter = 0.015,
+    AimbotFOV = 155,
+    AimbotSmooth = 1.0, -- 1.0 = bám thẳng đầu tức thì, 0.25..0.99 = lia nhanh mượt
+    AimbotHeadOffset = 0.12,
     AimbotAutoSwitch = true,
+    GunMobAimbot = false,
+    GunMobFOV = 220,
     SilentAim = false,
     AutoClicker = false,
     ClickDelay = 0.04,
     TargetStrafe = false,
     StrafeDistance = 12,
-    StrafeSpeed = 7,
-    TriggerBot = false,
+    StrafeSpeed = 8,
     KillAura = false,
-    KillAuraRadius = 18,
-    AutoBlock = false,
-    FastAttack = false,
-    AutoSkill = false,
-    Wallbang = false,
-    NoRecoil = false,
-    NoSpread = false,
-    InstantReload = false,
-    InfiniteAmmo = false,
-    DamageBoost = false,
-    OneHitAssist = false,
-    AutoParry = false,
+    KillAuraRadius = 20,
     ClosestEnemyRadar = false,
-    RadarRange = 120,
+    RadarRange = 140,
 
     -- Hitbox Mở Rộng
     HitboxHead = false,
@@ -102,11 +93,7 @@ local Settings = {
     HitboxTransparent = 0.5,
     HitboxLimb = false,
     LimbSize = 4,
-    HitboxTeamCheck = false,
     HitboxAutoUpdate = true,
-    HitboxRoot = false,
-    RootSize = 8,
-    HitboxHighlight = false,
 
     -- Visuals & ESP
     ESP = false,
@@ -116,7 +103,7 @@ local Settings = {
     ESPDistance = true,
     ESPMaxDist = 3500,
     Chams = false,
-    ChamsColor = Color3.fromRGB(0, 200, 255),
+    ChamsColor = Color3.fromRGB(0, 215, 255),
     CustomCrosshair = false,
     CrosshairSize = 12,
     GlowTrail = false,
@@ -124,20 +111,26 @@ local Settings = {
     Fullbright = false,
     FOVChanger = false,
     FOVValue = 90,
-    FPSBoost = false,
     SmartCrowdFPS = false,
     CrowdThreshold = 14,
     ReactiveGlassColor = true,
 
-    -- Player & Movement (Ổn định Fly 360° & Speed trên cảm ứng)
+    -- Player, Movement, Xuyên Tường Kéo Qua Tường & Đá Người Lại Gần
     Speed = false,
-    SpeedValue = 32,
+    SpeedValue = 36,
     Fly = false,
-    FlySpeed = 62,
-    FlySmooth = 28,
+    FlySpeed = 66,
+    FlySmooth = 32,
+    WallPullTP = false, -- Kéo xuyên tường kiểu dịch chuyển qua tường khi áp sát (không dùng noclip)
+    WallPullDepth = 5.5,
+    AntiApproachFling = false, -- Đá người khác văng ra xa khi tới gần
+    ApproachRadius = 11,
+    ApproachFlingPower = 180,
+    BringPlayer = false,
+    BringPlayerDist = 5,
     SoulMode = false,
-    SoulSpeed = 66,
-    SoulSensitivity = 0.28,
+    SoulSpeed = 70,
+    SoulSensitivity = 0.30,
     SoulReturnToSoul = true,
     SmartLowHpAlert = true,
     LowHpThreshold = 25,
@@ -146,14 +139,13 @@ local Settings = {
     SpinBot = false,
     SpinSpeed = 45,
     SpiderClimb = false,
-    SpiderSpeed = 32,
+    SpiderSpeed = 34,
     WaterWalk = false,
     Bhop = false,
     HighJump = false,
     JumpPower = 100,
-    AntiRagdoll = false,
 
-    -- Nút nổi mở khóa trên màn hình
+    -- Nút nổi trên màn hình
     DashButtonEnabled = false,
     DashDistance = 24,
     DashCooldown = 0.35,
@@ -167,27 +159,33 @@ local Settings = {
     NoclipButtonEnabled = false,
     AimbotButtonEnabled = false,
     EspButtonEnabled = false,
+    UndergroundHideButtonEnabled = false,
 
-    -- World & Teleport
+    -- World & Bring Quái / Mod
     TouchTP = false,
-    NoClipParts = false,
     BringNPC = false,
-    BringNPCDist = 4,
-    AntiVoid = false,
+    BringNPCDist = 5,
+    BringMod = false,
+    BringModDist = 6,
     GravityMod = false,
     GravityValue = 196.2,
     AutoCollectItems = false,
     InstantInteract = false,
     ClockTimeValue = 14,
 
+    -- DOORS Auto Underground Hide (khi chưa kịp chui tủ, bỏ Seek & Screech)
+    DoorsUndergroundHide = false,
+    DoorsUndergroundDepth = 16,
+    DoorsDangerRadius = 58,
+    DoorsGunAimbot = false,
+
     -- Troll & Fun
     ChatSpammer = false,
-    SpamMessage = "Zaka Pure UI v3.2",
+    SpamMessage = "A rá a rá - Zaka v4.0",
     SpamDelay = 2,
     Invisible = false,
     FlingMe = false,
-    FlingSpinPower = 999,
-    SoundSpammer = false,
+    FlingSpinPower = 1100,
     FakeLag = false,
     HeadlessMode = false,
     RainbowColor = false,
@@ -196,10 +194,10 @@ local Settings = {
 --==============================================================================--
 --                 HỆ THỐNG CHẤT LỎNG, ĐỘ BÓNG & SỨC CĂNG BỀ MẬT                --
 --==============================================================================--
-local T_LIQUID_OPEN  = TweenInfo.new(0.40, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local T_LIQUID_CLOSE = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
+local T_LIQUID_OPEN  = TweenInfo.new(0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local T_LIQUID_CLOSE = TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
 local T_TENSION      = TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local T_SPRING       = TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local T_SPRING       = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local T_PILL         = TweenInfo.new(0.14, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 local ScreenGui = Instance.new("ScreenGui")
@@ -292,48 +290,12 @@ local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
     return corner, stroke
 end
 
-local SoulPulseRing = Instance.new("Frame")
-SoulPulseRing.Name = RandId(12)
-SoulPulseRing.Size = UDim2.new(0, 36, 0, 36)
-SoulPulseRing.Position = UDim2.new(0.5, 0, 0.5, 0)
-SoulPulseRing.AnchorPoint = Vector2.new(0.5, 0.5)
-SoulPulseRing.BackgroundTransparency = 1
-SoulPulseRing.Visible = false
-SoulPulseRing.ZIndex = 35
-SoulPulseRing.Parent = ScreenGui
-Instance.new("UICorner", SoulPulseRing).CornerRadius = UDim.new(1, 0)
-local SoulPulseStroke = Instance.new("UIStroke")
-SoulPulseStroke.Thickness = 3
-SoulPulseStroke.Color = Color3.fromRGB(140, 225, 255)
-SoulPulseStroke.Transparency = 0.1
-SoulPulseStroke.Parent = SoulPulseRing
-
-local function PlaySoulTransitionEffect(isEnteringSoul)
-    pcall(function()
-        SoulPulseRing.Visible = true
-        SoulPulseRing.Size = UDim2.new(0, 28, 0, 28)
-        SoulPulseStroke.Color = isEnteringSoul and Color3.fromRGB(150, 190, 255) or Color3.fromRGB(95, 245, 175)
-        SoulPulseStroke.Transparency = 0.05
-        local tw1 = TweenService:Create(SoulPulseRing, TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-            Size = UDim2.new(0, 240, 0, 240)
-        })
-        local tw2 = TweenService:Create(SoulPulseStroke, TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-            Transparency = 1
-        })
-        tw1:Play()
-        tw2:Play()
-        tw1.Completed:Connect(function()
-            SoulPulseRing.Visible = false
-        end)
-    end)
-end
-
 --==============================================================================--
---                  KHUNG DYNAMIC ISLAND CHẤT LỎNG + THÔNG BÁO TỨC THÌ        --
+--                  KHUNG DYNAMIC ISLAND NHỎ GỌN + KÉO THẢ TOÀN MENU          --
 --==============================================================================--
-local ISLAND_W, ISLAND_H = 148, 36
-local ALERT_W, ALERT_H = 264, 44
-local EXPAND_W, EXPAND_H = 540, 456
+local ISLAND_W, ISLAND_H = 142, 34
+local ALERT_W, ALERT_H = 264, 42
+local EXPAND_W, EXPAND_H = 448, 376
 local TOP_OFFSET = 14
 
 local isExpanded = false
@@ -351,6 +313,49 @@ IslandShell.Parent = ScreenGui
 
 local ShellCorner, ShellStroke = DecorateTransparentGlass(IslandShell, 28, 1.5, 0.38)
 
+-- Kéo thả toàn bộ khung Dynamic Island / Menu (khi kéo ở vùng trống hoặc thanh trên)
+local shellDragActive = false
+local shellDragMoved = false
+local shellDragStartPos = nil
+local shellDragStartOffset = nil
+
+local function BeginShellDrag(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        shellDragActive = true
+        shellDragMoved = false
+        shellDragStartPos = inp.Position
+        shellDragStartOffset = Vector2.new(IslandShell.Position.X.Offset, IslandShell.Position.Y.Offset)
+    end
+end
+
+UserInputService.InputChanged:Connect(function(inp)
+    if shellDragActive and shellDragStartPos and shellDragStartOffset then
+        if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
+            local delta = inp.Position - shellDragStartPos
+            if delta.Magnitude > 6 then
+                shellDragMoved = true
+            end
+            if shellDragMoved then
+                local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+                local halfW = IslandShell.AbsoluteSize.X * 0.5
+                local minX = -vp.X * 0.5 + halfW + 6
+                local maxX = vp.X * 0.5 - halfW - 6
+                local nx = math.clamp(shellDragStartOffset.X + delta.X, minX, math.max(minX, maxX))
+                local ny = math.clamp(shellDragStartOffset.Y + delta.Y, 6, math.max(6, vp.Y - IslandShell.AbsoluteSize.Y - 6))
+                IslandShell.Position = UDim2.new(0.5, nx, 0, ny)
+            end
+        end
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        shellDragActive = false
+        shellDragStartPos = nil
+        shellDragStartOffset = nil
+    end
+end)
+
 local WaveLayer = Instance.new("TextButton")
 WaveLayer.Name = RandId(10)
 WaveLayer.Size = UDim2.new(1, 0, 1, 0)
@@ -364,7 +369,7 @@ WaveLayer.Parent = IslandShell
 
 local TensionRing = Instance.new("Frame")
 TensionRing.Name = RandId(10)
-TensionRing.Size = UDim2.new(0, 22, 0, 22)
+TensionRing.Size = UDim2.new(0, 20, 0, 20)
 TensionRing.Position = UDim2.new(0.5, 0, 0.5, 0)
 TensionRing.AnchorPoint = Vector2.new(0.5, 0.5)
 TensionRing.BackgroundTransparency = 1
@@ -380,7 +385,7 @@ TensionStroke.Parent = TensionRing
 
 local bars = {}
 local BAR_COUNT = 7
-local BAR_GAP = 6.5
+local BAR_GAP = 6.2
 local spanPx = (BAR_COUNT - 1) * BAR_GAP + 3
 for idx = 1, BAR_COUNT do
     local b = Instance.new("Frame")
@@ -507,7 +512,6 @@ local function ShowSmartBanner(kind, text, holdSec, ratio, dotCol)
     WaveLayer.Visible = false
     AlertLayer.Visible = true
     IslandShell.Size = UDim2.new(0, ALERT_W, 0, ALERT_H)
-    IslandShell.Position = UDim2.new(0.5, 0, 0, TOP_OFFSET)
 end
 
 local function EstimateRespawnSeconds()
@@ -579,6 +583,7 @@ end
 if LocalPlayer.Character then task.spawn(HookCharacterEvents, LocalPlayer.Character) end
 LocalPlayer.CharacterAdded:Connect(function(c) task.spawn(HookCharacterEvents, c) end)
 
+-- Kill banner: Bỏ rung, hiển thị "A rá a rá! Hạ gục..."
 local trackedTargets = {}
 local function RegisterKillWatch(model)
     if not model or model == LocalPlayer.Character or trackedTargets[model] then return end
@@ -593,10 +598,10 @@ local function RegisterKillWatch(model)
             local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
             local tRoot = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Torso") or model:FindFirstChild("Head")
             local dist = (myRoot and tRoot) and (myRoot.Position - tRoot.Position).Magnitude or 999
-            if dist <= 75 then
+            if dist <= 120 then
                 rec.counted = true
                 local labelName = Players:GetPlayerFromCharacter(model) and Players:GetPlayerFromCharacter(model).DisplayName or model.Name
-                ShowSmartBanner("kill", "⚔ Đã hạ gục " .. tostring(labelName), 2.3, nil, Color3.fromRGB(95, 240, 165))
+                ShowSmartBanner("kill", "A rá a rá! Hạ gục " .. tostring(labelName), 2.5, nil, Color3.fromRGB(95, 240, 165))
             end
         end
         rec.lastHp = hp
@@ -624,7 +629,7 @@ task.spawn(function()
                 end
             end
         end)
-        task.wait(1.2)
+        task.wait(1.0)
     end
 end)
 
@@ -657,7 +662,6 @@ RunService.Heartbeat:Connect(function(dt)
         WaveLayer.Visible = true
         SetReactiveTint(Color3.fromRGB(115, 225, 255))
         IslandShell.Size = UDim2.new(0, ISLAND_W, 0, ISLAND_H)
-        IslandShell.Position = UDim2.new(0.5, 0, 0, TOP_OFFSET)
     elseif not AlertLayer.Visible then
         WaveLayer.Visible = true
     end
@@ -667,19 +671,19 @@ RunService.Heartbeat:Connect(function(dt)
             local d = math.abs(i - (BAR_COUNT + 1) / 2)
             local env = 1 - d * 0.15
             local amp = math.abs(math.sin(wavePhase + i * 0.9)) * env
-            bar.Size = UDim2.new(0, 3, 0, 4 + amp * 16)
+            bar.Size = UDim2.new(0, 3, 0, 4 + amp * 15)
             bar.BackgroundColor3 = Color3.fromRGB(math.floor(110 + amp * 125), math.floor(195 + amp * 55), 255)
         end
         local sc = 0.65 + ripplePhase * 1.45
-        TensionRing.Size = UDim2.new(0, 20 * sc, 0, 20 * sc)
+        TensionRing.Size = UDim2.new(0, 18 * sc, 0, 18 * sc)
         TensionStroke.Transparency = 0.12 + ripplePhase * 0.88
     end
 end)
 
 --==============================================================================--
---       XUẤT HỒN / NHẬP HỒN (FLY CAM 360°), FLY MƯỢT & SPEED AN TOÀN       --
+--       XUẤT HỒN / NHẬP HỒN, FLY 360°, SPEED, KÉO XUYÊN TƯỜNG & ĐÁ VĂNG      --
 --==============================================================================--
-local NoclipConn, SpeedConn, FlyConn, SoulConn, TouchTPConn, AutoClickConn, SpamConn, StrafeConn, WaterConn, SpiderConn, BringNPCConn, RadarConn
+local NoclipConn, SpeedConn, FlyConn, SoulConn, TouchTPConn, AutoClickConn, SpamConn, StrafeConn, WaterConn, SpiderConn, BringNPCConn, BringModConn, BringPlayerConn, RadarConn, WallPullConn, FlingNearConn
 local BodyGyro, BodyVelocity
 local SoulBodyAnchor = nil
 local SoulBodyCFrame = nil
@@ -822,9 +826,8 @@ local function EnterSoulProjection()
             end)
         end)
 
-        PlaySoulTransitionEffect(true)
         if SyncAllFloatingButtonStates then SyncAllFloatingButtonStates() end
-        ShowSmartBanner("alert", "👻 Xuất hồn • Kéo xoay 360° & di chuyển", 2.0, nil, Color3.fromRGB(165, 195, 255))
+        ShowSmartBanner("alert", "👻 Xuất hồn • Kéo xoay 360°", 2.0, nil, Color3.fromRGB(165, 195, 255))
     end)
 end
 
@@ -869,7 +872,6 @@ local function ReturnSoulToBody(toSoulSpot)
         end
         SoulBodyCFrame = nil
 
-        PlaySoulTransitionEffect(false)
         if SyncAllFloatingButtonStates then SyncAllFloatingButtonStates() end
         ShowSmartBanner("alert", toSoulSpot and "✦ Đã nhập hồn tại điểm hồn!" or "✦ Đã nhập hồn về xác!", 2.0, nil, Color3.fromRGB(95, 240, 165))
     end)
@@ -958,13 +960,11 @@ local function PerformDirectionalDash(distanceStuds, sideFactor)
         end
 
         SpawnDashGhost(root)
-
         if Settings.DashLockView then
             root.CFrame = CFrame.lookAt(targetPos + Vector3.new(0, 0.8, 0), targetPos + Vector3.new(0, 0.8, 0) + dir)
         else
             root.CFrame = CFrame.new(targetPos + Vector3.new(0, 0.8, 0))
         end
-
         root.AssemblyLinearVelocity = dir * math.clamp(dist * 2.4, 24, 140)
         SpawnDashGhost(root)
     end)
@@ -979,7 +979,7 @@ FloatingLayer.Parent = ScreenGui
 
 local function CreateDraggableFloatingButton(titleText, subTag, initPos, accentColor, onAction)
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(0, 84, 0, 50)
+    btn.Size = UDim2.new(0, 80, 0, 48)
     btn.Position = initPos
     btn.Text = ""
     btn.AutoButtonColor = false
@@ -994,23 +994,23 @@ local function CreateDraggableFloatingButton(titleText, subTag, initPos, accentC
     sc.Parent = btn
 
     local topLbl = Instance.new("TextLabel")
-    topLbl.Size = UDim2.new(1, -8, 0.56, 0)
-    topLbl.Position = UDim2.new(0, 4, 0, 3)
+    topLbl.Size = UDim2.new(1, -6, 0.56, 0)
+    topLbl.Position = UDim2.new(0, 3, 0, 3)
     topLbl.BackgroundTransparency = 1
     topLbl.Text = titleText
     topLbl.Font = Enum.Font.GothamBlack
-    topLbl.TextSize = 11
+    topLbl.TextSize = 10.5
     topLbl.TextColor3 = Color3.new(1, 1, 1)
     topLbl.ZIndex = 15
     topLbl.Parent = btn
 
     local botLbl = Instance.new("TextLabel")
-    botLbl.Size = UDim2.new(1, -8, 0.36, 0)
-    botLbl.Position = UDim2.new(0, 4, 0.58, 0)
+    botLbl.Size = UDim2.new(1, -6, 0.36, 0)
+    botLbl.Position = UDim2.new(0, 3, 0.58, 0)
     botLbl.BackgroundTransparency = 1
     botLbl.Text = subTag
     botLbl.Font = Enum.Font.GothamMedium
-    botLbl.TextSize = 9
+    botLbl.TextSize = 8.5
     botLbl.TextColor3 = Color3.fromRGB(175, 215, 245)
     botLbl.ZIndex = 15
     botLbl.Parent = btn
@@ -1060,87 +1060,36 @@ local function CreateDraggableFloatingButton(titleText, subTag, initPos, accentC
     return btn, topLbl, botLbl
 end
 
-local DashFloatBtn, _, DashFloatSub = CreateDraggableFloatingButton(
-    "⚡ LƯỚT",
-    "24 studs",
-    UDim2.new(0, 20, 0, 230),
-    Color3.fromRGB(105, 225, 255),
-    function()
-        PerformDirectionalDash(Settings.DashDistance, 0)
-    end
-)
-
-local DodgeFloatBtn = CreateDraggableFloatingButton(
-    "↪ NÉ",
-    "Sang phải",
-    UDim2.new(0, 20, 0, 286),
-    Color3.fromRGB(190, 150, 255),
-    function()
-        PerformDirectionalDash(Settings.DodgeDistance, 1)
-    end
-)
-
-local SoulFloatBtn, SoulFloatTitle, SoulFloatSub = CreateDraggableFloatingButton(
-    "👻 HỒN",
-    "Xuất hồn",
-    UDim2.new(0, 20, 0, 342),
-    Color3.fromRGB(115, 240, 190),
-    function()
-        SetSoulMode(not Settings.SoulMode)
-    end
-)
-
-local FlyFloatBtn, _, FlyFloatSub = CreateDraggableFloatingButton(
-    "🕊 FLY",
-    "Tắt",
-    UDim2.new(0, 112, 0, 230),
-    Color3.fromRGB(120, 215, 255),
-    function()
-        SetFly(not Settings.Fly)
-    end
-)
-
-local SpeedFloatBtn, _, SpeedFloatSub = CreateDraggableFloatingButton(
-    "🏃 SPEED",
-    "Tắt",
-    UDim2.new(0, 112, 0, 286),
-    Color3.fromRGB(130, 245, 180),
-    function()
-        SetSpeed(not Settings.Speed)
-    end
-)
-
-local NoclipFloatBtn, _, NoclipFloatSub = CreateDraggableFloatingButton(
-    "🧱 NOCLIP",
-    "Tắt",
-    UDim2.new(0, 112, 0, 342),
-    Color3.fromRGB(245, 185, 110),
-    function()
-        SetNoclip(not Settings.Noclip)
-    end
-)
-
-local AimbotFloatBtn, _, AimbotFloatSub = CreateDraggableFloatingButton(
-    "🎯 AIM",
-    "Tắt",
-    UDim2.new(0, 20, 0, 398),
-    Color3.fromRGB(255, 125, 145),
-    function()
-        Settings.Aimbot = not Settings.Aimbot
-        SyncAllFloatingButtonStates()
-    end
-)
-
-local EspFloatBtn, _, EspFloatSub = CreateDraggableFloatingButton(
-    "✦ ESP",
-    "Tắt",
-    UDim2.new(0, 112, 0, 398),
-    Color3.fromRGB(155, 185, 255),
-    function()
-        Settings.ESP = not Settings.ESP
-        SyncAllFloatingButtonStates()
-    end
-)
+local DashFloatBtn, _, DashFloatSub = CreateDraggableFloatingButton("⚡ LƯỚT", "24 studs", UDim2.new(0, 18, 0, 220), Color3.fromRGB(105, 225, 255), function()
+    PerformDirectionalDash(Settings.DashDistance, 0)
+end)
+local DodgeFloatBtn = CreateDraggableFloatingButton("↪ NÉ", "Sang phải", UDim2.new(0, 18, 0, 274), Color3.fromRGB(190, 150, 255), function()
+    PerformDirectionalDash(Settings.DodgeDistance, 1)
+end)
+local SoulFloatBtn, SoulFloatTitle, SoulFloatSub = CreateDraggableFloatingButton("👻 HỒN", "Xuất hồn", UDim2.new(0, 18, 0, 328), Color3.fromRGB(115, 240, 190), function()
+    SetSoulMode(not Settings.SoulMode)
+end)
+local FlyFloatBtn, _, FlyFloatSub = CreateDraggableFloatingButton("🕊 FLY", "Tắt", UDim2.new(0, 106, 0, 220), Color3.fromRGB(120, 215, 255), function()
+    SetFly(not Settings.Fly)
+end)
+local SpeedFloatBtn, _, SpeedFloatSub = CreateDraggableFloatingButton("🏃 SPEED", "Tắt", UDim2.new(0, 106, 0, 274), Color3.fromRGB(130, 245, 180), function()
+    SetSpeed(not Settings.Speed)
+end)
+local NoclipFloatBtn, _, NoclipFloatSub = CreateDraggableFloatingButton("🧱 NOCLIP", "Tắt", UDim2.new(0, 106, 0, 328), Color3.fromRGB(245, 185, 110), function()
+    SetNoclip(not Settings.Noclip)
+end)
+local AimbotFloatBtn, _, AimbotFloatSub = CreateDraggableFloatingButton("🎯 AIM", "Tắt", UDim2.new(0, 18, 0, 382), Color3.fromRGB(255, 125, 145), function()
+    Settings.Aimbot = not Settings.Aimbot
+    SyncAllFloatingButtonStates()
+end)
+local EspFloatBtn, _, EspFloatSub = CreateDraggableFloatingButton("✦ ESP", "Tắt", UDim2.new(0, 106, 0, 382), Color3.fromRGB(155, 185, 255), function()
+    Settings.ESP = not Settings.ESP
+    SyncAllFloatingButtonStates()
+end)
+local UndergroundFloatBtn, _, UndergroundFloatSub = CreateDraggableFloatingButton("🕳 ĐẤT SÂU", "Auto", UDim2.new(0, 194, 0, 220), Color3.fromRGB(255, 165, 95), function()
+    Settings.DoorsUndergroundHide = not Settings.DoorsUndergroundHide
+    SyncAllFloatingButtonStates()
+end)
 
 SyncAllFloatingButtonStates = function()
     DashFloatSub.Text = string.format("%d studs", Settings.DashDistance)
@@ -1151,10 +1100,11 @@ SyncAllFloatingButtonStates = function()
     NoclipFloatSub.Text = Settings.Noclip and "Bật" or "Tắt"
     AimbotFloatSub.Text = Settings.Aimbot and "Bật" or "Tắt"
     EspFloatSub.Text = Settings.ESP and "Bật" or "Tắt"
+    UndergroundFloatSub.Text = Settings.DoorsUndergroundHide and "Bật" or "Tắt"
 end
 
 --==============================================================================--
---          ỔN ĐỊNH FLY 360° & SPEED CHẠY TRÊN MÀN HÌNH CẢM ỨNG / ĐỔI GÓC     --
+--          FLY 360°, SPEED, KÉO XUYÊN TƯỜNG (ANTI CAO) & ĐÁ NGƯỜI VĂNG XA     --
 --==============================================================================--
 local function StopFlyRig()
     if FlyConn then FlyConn:Disconnect() FlyConn = nil end
@@ -1290,9 +1240,9 @@ SetSpeed = function(state)
                             local targetVel = horizDir.Unit * Settings.SpeedValue
                             local curVel = root.AssemblyLinearVelocity
                             root.AssemblyLinearVelocity = Vector3.new(
-                                curVel.X + (targetVel.X - curVel.X) * 0.55,
+                                curVel.X + (targetVel.X - curVel.X) * 0.65,
                                 curVel.Y,
-                                curVel.Z + (targetVel.Z - curVel.Z) * 0.55
+                                curVel.Z + (targetVel.Z - curVel.Z) * 0.65
                             )
                         end
                     end
@@ -1310,15 +1260,73 @@ SetSpeed = function(state)
     SyncAllFloatingButtonStates()
 end
 
-LocalPlayer.CharacterAdded:Connect(function()
-    task.wait(0.3)
-    if Settings.Speed then SetSpeed(true) end
-    if Settings.Fly then StartFlySafe() end
-end)
+-- Kéo xuyên tường khi chạm tường / vật cản trước mặt (không dùng Noclip CanCollide)
+local lastWallPullClock = 0
+local function SetWallPullTP(state)
+    Settings.WallPullTP = state
+    if WallPullConn then WallPullConn:Disconnect() WallPullConn = nil end
+    if state then
+        WallPullConn = RunService.Heartbeat:Connect(function()
+            if not Settings.WallPullTP or Settings.SoulMode or Settings.Fly then return end
+            if os.clock() - lastWallPullClock < 0.16 then return end
+            pcall(function()
+                local char = LocalPlayer.Character
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                if not root or not hum or hum.Health <= 0 then return end
 
---==============================================================================--
---                            CÁC TÍNH NĂNG PHỤ TRỢ KHÁC                         --
---==============================================================================--
+                local dir = hum.MoveDirection.Magnitude > 0.1
+                    and Vector3.new(hum.MoveDirection.X, 0, hum.MoveDirection.Z).Unit
+                    or Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
+                if dir.Magnitude < 0.01 then return end
+
+                local params = RaycastParams.new()
+                params.FilterDescendantsInstances = {char}
+                params.FilterType = Enum.RaycastFilterType.Exclude
+
+                local hitWall = Workspace:Raycast(root.Position, dir * 2.35, params)
+                if hitWall then
+                    local pullPos = hitWall.Position + (dir * Settings.WallPullDepth)
+                    local clearCheck = Workspace:Raycast(pullPos + Vector3.new(0, 1.5, 0), Vector3.new(0, -6, 0), params)
+                    if clearCheck then
+                        lastWallPullClock = os.clock()
+                        root.CFrame = CFrame.new(pullPos + Vector3.new(0, 1.2, 0), pullPos + Vector3.new(0, 1.2, 0) + dir)
+                        root.AssemblyLinearVelocity = dir * 18
+                    end
+                end
+            end)
+        end)
+    end
+end
+
+-- Đá người khác văng ra xa khi lại gần
+local function SetAntiApproachFling(state)
+    Settings.AntiApproachFling = state
+    if FlingNearConn then FlingNearConn:Disconnect() FlingNearConn = nil end
+    if state then
+        FlingNearConn = RunService.Heartbeat:Connect(function()
+            if not Settings.AntiApproachFling or Settings.SoulMode then return end
+            pcall(function()
+                local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                if not myRoot then return end
+                for _, plr in ipairs(Players:GetPlayers()) do
+                    if plr ~= LocalPlayer and plr.Character then
+                        local oRoot = plr.Character:FindFirstChild("HumanoidRootPart")
+                        if oRoot then
+                            local diff = oRoot.Position - myRoot.Position
+                            local dist = diff.Magnitude
+                            if dist > 0.1 and dist <= Settings.ApproachRadius then
+                                local pushDir = diff.Unit + Vector3.new(0, 0.45, 0)
+                                oRoot.AssemblyLinearVelocity = pushDir.Unit * Settings.ApproachFlingPower
+                            end
+                        end
+                    end
+                end
+            end)
+        end)
+    end
+end
+
 SetNoclip = function(state)
     Settings.Noclip = state
     if NoclipConn then NoclipConn:Disconnect() NoclipConn = nil end
@@ -1412,6 +1420,7 @@ local function SetAutoClicker(state)
     end
 end
 
+-- Bring Quái / Mod / Người chơi
 local function SetBringNPC(state)
     Settings.BringNPC = state
     if BringNPCConn then BringNPCConn:Disconnect() BringNPCConn = nil end
@@ -1426,7 +1435,53 @@ local function SetBringNPC(state)
                         local root = obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChild("Torso")
                         if hum and root and hum.Health > 0 and not Players:GetPlayerFromCharacter(obj) then
                             root.CFrame = myRoot.CFrame * CFrame.new(0, 0, -Settings.BringNPCDist)
-                            root.Velocity = Vector3.zero
+                            root.AssemblyLinearVelocity = Vector3.zero
+                        end
+                    end
+                end
+            end)
+        end)
+    end
+end
+
+local function SetBringMod(state)
+    Settings.BringMod = state
+    if BringModConn then BringModConn:Disconnect() BringModConn = nil end
+    if state then
+        BringModConn = RunService.RenderStepped:Connect(function()
+            pcall(function()
+                local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                if not myRoot then return end
+                for _, desc in ipairs(Workspace:GetDescendants()) do
+                    if desc:IsA("BasePart") and not desc.Anchored then
+                        local n = string.lower(desc.Name)
+                        if string.find(n, "mod") or string.find(n, "pickup") or string.find(n, "drop") or string.find(n, "item") then
+                            if not desc:IsDescendantOf(LocalPlayer.Character) then
+                                desc.CFrame = myRoot.CFrame * CFrame.new(math.random(-2, 2), 0.5, -Settings.BringModDist)
+                                desc.AssemblyLinearVelocity = Vector3.zero
+                            end
+                        end
+                    end
+                end
+            end)
+        end)
+    end
+end
+
+local function SetBringPlayer(state)
+    Settings.BringPlayer = state
+    if BringPlayerConn then BringPlayerConn:Disconnect() BringPlayerConn = nil end
+    if state then
+        BringPlayerConn = RunService.RenderStepped:Connect(function()
+            pcall(function()
+                local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                if not myRoot then return end
+                for _, plr in ipairs(Players:GetPlayers()) do
+                    if plr ~= LocalPlayer and plr.Character then
+                        local tRoot = plr.Character:FindFirstChild("HumanoidRootPart")
+                        if tRoot then
+                            tRoot.CFrame = myRoot.CFrame * CFrame.new(0, 0, -Settings.BringPlayerDist)
+                            tRoot.AssemblyLinearVelocity = Vector3.zero
                         end
                     end
                 end
@@ -1474,7 +1529,7 @@ local function SetTargetStrafe(state)
                         end
                     end
                 end
-                if target and minDist <= 50 then
+                if target and minDist <= 55 then
                     angle = angle + math.rad(Settings.StrafeSpeed)
                     local offset = Vector3.new(math.cos(angle) * Settings.StrafeDistance, 0, math.sin(angle) * Settings.StrafeDistance)
                     myRoot.CFrame = CFrame.new(target.Position + offset, target.Position)
@@ -1482,32 +1537,6 @@ local function SetTargetStrafe(state)
             end)
         end)
     end
-end
-
-local function SetGlowTrail(state)
-    Settings.GlowTrail = state
-    pcall(function()
-        local char = LocalPlayer.Character
-        if not char then return end
-        if state then
-            local root = char:FindFirstChild("HumanoidRootPart")
-            if not root then return end
-            local a0 = Instance.new("Attachment", root)
-            a0.Name = RandId(8)
-            a0.Position = Vector3.new(0, -2.2, 0)
-            local a1 = Instance.new("Attachment", root)
-            a1.Name = RandId(8)
-            a1.Position = Vector3.new(0, -2.0, 0)
-            local trail = Instance.new("Trail")
-            trail.Name = RandId(8)
-            trail.Attachment0 = a0
-            trail.Attachment1 = a1
-            trail.Lifetime = 0.8
-            trail.Color = ColorSequence.new(Color3.fromRGB(0, 180, 255), Color3.fromRGB(255, 0, 220))
-            trail.Transparency = NumberSequence.new(0.1, 1)
-            trail.Parent = char
-        end
-    end)
 end
 
 local function SetClosestEnemyRadar(state)
@@ -1641,7 +1670,7 @@ RunService.RenderStepped:Connect(function()
 end)
 
 --==============================================================================--
---     AIMBOT CHUẨN TÂM + BÁM ĐẦU NHANH + RUNG NHẸ + TỰ ĐỔI MỤC TIÊU KẾ TIẾP  --
+--     AIMBOT CHUẨN TÂM + LIA NHANH ĐẦU + AIMBOT QUÁI KHI CẦM SÚNG / VŨ KHÍ   --
 --==============================================================================--
 local hasDrawing = pcall(function() return Drawing and Drawing.new end)
 local FOVCircle, CrosshairVertical, CrosshairHorizontal
@@ -1653,13 +1682,14 @@ if hasDrawing then
         FOVCircle.Radius = Settings.AimbotFOV
         FOVCircle.Filled = false
         FOVCircle.Visible = false
-        FOVCircle.Color = Color3.fromRGB(0, 210, 255)
+        FOVCircle.Color = Color3.fromRGB(0, 220, 255)
         CrosshairVertical = Drawing.new("Line")
         CrosshairHorizontal = Drawing.new("Line")
     end)
 end
 
 local lockedAimPlayer = nil
+local GetDoorsEntityAimPos
 
 local function GetScreenCenter(cam)
     local vp = cam.ViewportSize
@@ -1702,7 +1732,6 @@ local function GetBestHeadTarget()
     end
     local centerScreen = GetScreenCenter(cam)
 
-    -- Kiểm tra mục tiêu hiện tại trước; nếu chết / rời FOV / không hợp lệ và bật AutoSwitch -> chuyển ngay mục tiêu kế tiếp
     if lockedAimPlayer and Settings.AimbotAutoSwitch then
         local okCurrent, posCurrent = IsPlayerValidForAim(lockedAimPlayer, cam, centerScreen)
         if okCurrent and posCurrent then
@@ -1728,6 +1757,44 @@ local function GetBestHeadTarget()
     return bestPos
 end
 
+local function IsHoldingWeaponTool()
+    local char = LocalPlayer.Character
+    if not char then return false end
+    return char:FindFirstChildOfClass("Tool") ~= nil
+end
+
+local function GetClosestMobWorldPos(maxFov)
+    local cam = Workspace.CurrentCamera
+    if not cam then return nil end
+    local centerScreen = GetScreenCenter(cam)
+    local bestPos, shortest = nil, (maxFov or Settings.GunMobFOV)
+
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("Model") and obj ~= LocalPlayer.Character and not Players:GetPlayerFromCharacter(obj) then
+            local hum = obj:FindFirstChildOfClass("Humanoid")
+            local targetPart = obj:FindFirstChild("Head") or obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChild("Torso") or obj:FindFirstChildWhichIsA("BasePart")
+            if targetPart and targetPart:IsA("BasePart") and (not hum or hum.Health > 0) then
+                local low = string.lower(obj.Name)
+                if hum or string.find(low, "monster") or string.find(low, "entity") or string.find(low, "zombie") or string.find(low, "npc") or string.find(low, "figure") then
+                    local sp, onScreen = cam:WorldToViewportPoint(targetPart.Position)
+                    if onScreen and sp.Z > 0 then
+                        local d = (Vector2.new(sp.X, sp.Y) - centerScreen).Magnitude
+                        if d <= shortest then
+                            shortest = d
+                            bestPos = targetPart.Position
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if not bestPos and GetDoorsEntityAimPos then
+        bestPos = GetDoorsEntityAimPos(cam, centerScreen, shortest)
+    end
+    return bestPos
+end
+
 if hookmetamethod and newcclosure and checkcaller then
     pcall(function()
         local oldIndex
@@ -1741,13 +1808,11 @@ if hookmetamethod and newcclosure and checkcaller then
     end)
 end
 
-local jitterSeed = 0
 RunService.RenderStepped:Connect(function(dt)
     pcall(function()
         local cam = Workspace.CurrentCamera
         if not cam then return end
         local center = GetScreenCenter(cam)
-        jitterSeed = jitterSeed + dt * 38
 
         if FOVCircle then
             FOVCircle.Position = center
@@ -1777,20 +1842,24 @@ RunService.RenderStepped:Connect(function(dt)
         if Settings.Aimbot and not Settings.SoulMode then
             local targetPos = GetBestHeadTarget()
             if targetPos then
-                local jitterOffset = Vector3.zero
-                if Settings.AimbotJitter > 0 then
-                    jitterOffset = Vector3.new(
-                        math.sin(jitterSeed * 1.3) * Settings.AimbotJitter,
-                        math.cos(jitterSeed * 1.7) * Settings.AimbotJitter,
-                        math.sin(jitterSeed * 2.1) * Settings.AimbotJitter
-                    )
+                local aimCF = CFrame.lookAt(cam.CFrame.Position, targetPos)
+                if Settings.AimbotSmooth >= 0.99 then
+                    cam.CFrame = aimCF
+                else
+                    local alpha = math.clamp(Settings.AimbotSmooth * math.clamp(dt * 75, 0.85, 1.6), 0.35, 1)
+                    cam.CFrame = cam.CFrame:Lerp(aimCF, alpha)
                 end
-                local aimCF = CFrame.lookAt(cam.CFrame.Position, targetPos + jitterOffset)
-                local alpha = math.clamp(Settings.AimbotSmooth * math.clamp(dt * 65, 0.75, 1.5), 0.25, 1)
-                cam.CFrame = (alpha >= 0.99) and aimCF or cam.CFrame:Lerp(aimCF, alpha)
             end
         else
             lockedAimPlayer = nil
+        end
+
+        if (Settings.GunMobAimbot or Settings.DoorsGunAimbot) and not Settings.SoulMode and IsHoldingWeaponTool() then
+            local mobPos = GetClosestMobWorldPos(Settings.GunMobFOV)
+            if mobPos then
+                local aimCF = CFrame.lookAt(cam.CFrame.Position, mobPos)
+                cam.CFrame = cam.CFrame:Lerp(aimCF, 0.95)
+            end
         end
 
         if Settings.SpinBot and not Settings.SoulMode and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
@@ -1881,7 +1950,7 @@ RunService.RenderStepped:Connect(function(dt)
 end)
 
 --==============================================================================--
---       GIỮ & KÉO ĐỂ CHỌN TAB NGAY LẬP TỨC + KÉO GIỮ DANH SÁCH CHỨC NĂNG      --
+--       GIAO DIỆN CHÍNH NHỎ GỌN + VUỐT TAB + KÉO CUỘN + KÉO THẢ KHUNG         --
 --==============================================================================--
 local BodyHost = Instance.new("Frame")
 BodyHost.Name = RandId(10)
@@ -1890,6 +1959,11 @@ BodyHost.BackgroundTransparency = 1
 BodyHost.Visible = true
 BodyHost.ZIndex = 16
 BodyHost.Parent = IslandShell
+BodyHost.InputBegan:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        BeginShellDrag(inp)
+    end
+end)
 
 local function EnableHoldDragList(scrollFrame)
     local activeInput = nil
@@ -1935,8 +2009,8 @@ end
 
 local LeftMenuRail = Instance.new("ScrollingFrame")
 LeftMenuRail.Name = RandId(10)
-LeftMenuRail.Size = UDim2.new(0, 86, 1, -20)
-LeftMenuRail.Position = UDim2.new(0, 10, 0, 10)
+LeftMenuRail.Size = UDim2.new(0, 74, 1, -16)
+LeftMenuRail.Position = UDim2.new(0, 8, 0, 8)
 LeftMenuRail.BackgroundColor3 = Color3.fromRGB(16, 23, 38)
 LeftMenuRail.BackgroundTransparency = 0.56
 LeftMenuRail.ScrollBarThickness = 2
@@ -1953,14 +2027,14 @@ railStroke.Parent = LeftMenuRail
 EnableHoldDragList(LeftMenuRail)
 
 local LeftRailLayout = Instance.new("UIListLayout")
-LeftRailLayout.Padding = UDim.new(0, 7)
+LeftRailLayout.Padding = UDim.new(0, 6)
 LeftRailLayout.SortOrder = Enum.SortOrder.LayoutOrder
 LeftRailLayout.Parent = LeftMenuRail
 
 local ContentHost = Instance.new("Frame")
 ContentHost.Name = RandId(10)
-ContentHost.Size = UDim2.new(1, -108, 1, -20)
-ContentHost.Position = UDim2.new(0, 102, 0, 10)
+ContentHost.Size = UDim2.new(1, -92, 1, -16)
+ContentHost.Position = UDim2.new(0, 86, 0, 8)
 ContentHost.BackgroundTransparency = 1
 ContentHost.ClipsDescendants = true
 ContentHost.ZIndex = 17
@@ -1968,33 +2042,35 @@ ContentHost.Parent = BodyHost
 
 local TopStrip = Instance.new("Frame")
 TopStrip.Name = RandId(10)
-TopStrip.Size = UDim2.new(1, 0, 0, 34)
+TopStrip.Size = UDim2.new(1, 0, 0, 30)
 TopStrip.Position = UDim2.new(0, 0, 0, 0)
 TopStrip.BackgroundTransparency = 1
 TopStrip.ZIndex = 19
 TopStrip.Parent = ContentHost
+TopStrip.InputBegan:Connect(BeginShellDrag)
 
 local ModePill = Instance.new("Frame")
-ModePill.Size = UDim2.new(0, 198, 1, 0)
+ModePill.Size = UDim2.new(1, -84, 1, 0)
 ModePill.Position = UDim2.new(0, 0, 0, 0)
 ModePill.ZIndex = 19
 ModePill.Parent = TopStrip
 DecorateTransparentGlass(ModePill, 99, 1.2, 0.48)
 
 local ModeLabel = Instance.new("TextLabel")
-ModeLabel.Size = UDim2.new(1, -12, 1, 0)
+ModeLabel.Size = UDim2.new(1, -10, 1, 0)
 ModeLabel.Position = UDim2.new(0, 6, 0, 0)
 ModeLabel.BackgroundTransparency = 1
-ModeLabel.Text = "ZAKA v3.2 // STEALTH GLASS"
+ModeLabel.Text = "ZAKA v4.0 • ROUND GLASS"
 ModeLabel.Font = Enum.Font.GothamBlack
-ModeLabel.TextSize = 10
+ModeLabel.TextSize = 9.5
 ModeLabel.TextColor3 = Color3.fromRGB(245, 250, 255)
+ModeLabel.TextTruncate = Enum.TextTruncate.AtEnd
 ModeLabel.ZIndex = 20
 ModeLabel.Parent = ModePill
 
 local FishToggleBtn = Instance.new("TextButton")
 FishToggleBtn.Name = RandId(10)
-FishToggleBtn.Size = UDim2.new(0, 90, 1, 0)
+FishToggleBtn.Size = UDim2.new(0, 78, 1, 0)
 FishToggleBtn.Position = UDim2.new(1, 0, 0, 0)
 FishToggleBtn.AnchorPoint = Vector2.new(1, 0)
 FishToggleBtn.Text = ""
@@ -2007,19 +2083,18 @@ fishScale.Scale = 1
 fishScale.Parent = FishToggleBtn
 
 local FishTail = Instance.new("Frame")
-FishTail.Size = UDim2.new(0, 10, 0, 12)
-FishTail.Position = UDim2.new(0, 10, 0.5, 0)
+FishTail.Size = UDim2.new(0, 9, 0, 11)
+FishTail.Position = UDim2.new(0, 9, 0.5, 0)
 FishTail.AnchorPoint = Vector2.new(0.5, 0.5)
 FishTail.BackgroundColor3 = Color3.fromRGB(115, 225, 255)
 FishTail.BorderSizePixel = 0
 FishTail.ZIndex = 21
-FishToggleBtn.Parent = TopStrip
 FishTail.Parent = FishToggleBtn
 Instance.new("UICorner", FishTail).CornerRadius = UDim.new(0, 6)
 
 local FishBody = Instance.new("Frame")
-FishBody.Size = UDim2.new(0, 22, 0, 14)
-FishBody.Position = UDim2.new(0, 22, 0.5, 0)
+FishBody.Size = UDim2.new(0, 20, 0, 13)
+FishBody.Position = UDim2.new(0, 20, 0.5, 0)
 FishBody.AnchorPoint = Vector2.new(0.5, 0.5)
 FishBody.BackgroundColor3 = Color3.fromRGB(165, 238, 255)
 FishBody.BorderSizePixel = 0
@@ -2028,13 +2103,13 @@ FishBody.Parent = FishToggleBtn
 Instance.new("UICorner", FishBody).CornerRadius = UDim.new(1, 0)
 
 local FishActionText = Instance.new("TextLabel")
-FishActionText.Size = UDim2.new(0, 46, 1, 0)
-FishActionText.Position = UDim2.new(1, -6, 0, 0)
+FishActionText.Size = UDim2.new(0, 40, 1, 0)
+FishActionText.Position = UDim2.new(1, -5, 0, 0)
 FishActionText.AnchorPoint = Vector2.new(1, 0)
 FishActionText.BackgroundTransparency = 1
 FishActionText.Text = "Đóng"
 FishActionText.Font = Enum.Font.GothamBold
-FishActionText.TextSize = 10
+FishActionText.TextSize = 9.5
 FishActionText.TextColor3 = Color3.fromRGB(240, 250, 255)
 FishActionText.ZIndex = 22
 FishActionText.Parent = FishToggleBtn
@@ -2051,34 +2126,34 @@ task.spawn(function()
 end)
 
 --==============================================================================--
---       MENU CHÍNH (GIỮ KÉO CHỌN TAB TỨC THÌ + TÙY CHỈNH MỌI KỸ NĂNG)      --
+--       MENU CHÍNH (VUỐT NGANG CHỌN TAB + GIỮ KÉO TAB + TÌM KIẾM NHANH)      --
 --==============================================================================--
 local MainPanel = Instance.new("Frame")
 MainPanel.Name = RandId(10)
-MainPanel.Size = UDim2.new(1, 0, 1, -40)
-MainPanel.Position = UDim2.new(0, 0, 0, 40)
+MainPanel.Size = UDim2.new(1, 0, 1, -34)
+MainPanel.Position = UDim2.new(0, 0, 0, 34)
 MainPanel.BackgroundTransparency = 1
 MainPanel.Visible = true
 MainPanel.ZIndex = 18
 MainPanel.Parent = ContentHost
 
 local SearchBoxShell = Instance.new("Frame")
-SearchBoxShell.Size = UDim2.new(1, 0, 0, 30)
+SearchBoxShell.Size = UDim2.new(1, 0, 0, 26)
 SearchBoxShell.Position = UDim2.new(0, 0, 0, 0)
 SearchBoxShell.ZIndex = 19
 SearchBoxShell.Parent = MainPanel
 DecorateTransparentGlass(SearchBoxShell, 99, 1.15, 0.52)
 
 local SearchInput = Instance.new("TextBox")
-SearchInput.Size = UDim2.new(1, -16, 1, 0)
-SearchInput.Position = UDim2.new(0, 10, 0, 0)
+SearchInput.Size = UDim2.new(1, -14, 1, 0)
+SearchInput.Position = UDim2.new(0, 8, 0, 0)
 SearchInput.BackgroundTransparency = 1
-SearchInput.PlaceholderText = "🔍 Tìm chức năng Zaka v3.2..."
+SearchInput.PlaceholderText = "🔍 Tìm chức năng Zaka v4.0..."
 SearchInput.PlaceholderColor3 = Color3.fromRGB(155, 175, 205)
 SearchInput.Text = ""
 SearchInput.TextColor3 = Color3.fromRGB(245, 250, 255)
 SearchInput.Font = Enum.Font.Gotham
-SearchInput.TextSize = 11
+SearchInput.TextSize = 10
 SearchInput.TextXAlignment = Enum.TextXAlignment.Left
 SearchInput.ClearTextOnFocus = false
 SearchInput.ZIndex = 20
@@ -2086,8 +2161,8 @@ SearchInput.Parent = SearchBoxShell
 
 local TopTabsBar = Instance.new("ScrollingFrame")
 TopTabsBar.Name = RandId(10)
-TopTabsBar.Size = UDim2.new(1, 0, 0, 34)
-TopTabsBar.Position = UDim2.new(0, 0, 0, 35)
+TopTabsBar.Size = UDim2.new(1, 0, 0, 30)
+TopTabsBar.Position = UDim2.new(0, 0, 0, 30)
 TopTabsBar.BackgroundColor3 = Color3.fromRGB(16, 23, 38)
 TopTabsBar.BackgroundTransparency = 0.58
 TopTabsBar.ScrollBarThickness = 0
@@ -2104,27 +2179,27 @@ topBarStroke.Parent = TopTabsBar
 
 local TopTabsLayout = Instance.new("UIListLayout")
 TopTabsLayout.FillDirection = Enum.FillDirection.Horizontal
-TopTabsLayout.Padding = UDim.new(0, 6)
+TopTabsLayout.Padding = UDim.new(0, 5)
 TopTabsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 TopTabsLayout.Parent = TopTabsBar
 
 local PagesContainer = Instance.new("Frame")
 PagesContainer.Name = RandId(10)
-PagesContainer.Size = UDim2.new(1, 0, 1, -76)
-PagesContainer.Position = UDim2.new(0, 0, 0, 75)
+PagesContainer.Size = UDim2.new(1, 0, 1, -65)
+PagesContainer.Position = UDim2.new(0, 0, 0, 64)
 PagesContainer.BackgroundTransparency = 1
 PagesContainer.ClipsDescendants = true
 PagesContainer.ZIndex = 18
 PagesContainer.Parent = MainPanel
 
 local TabsMeta = {
-    {Name = "Combat", Icon = "⚔"},
-    {Name = "Hitbox", Icon = "🎯"},
-    {Name = "Visual", Icon = "✦"},
-    {Name = "Player", Icon = "◉"},
-    {Name = "World",  Icon = "◈"},
-    {Name = "Troll",  Icon = "⚡"},
-    {Name = "Setting",Icon = "⚙"},
+    {Name = "Combat",  Icon = "⚔"},
+    {Name = "Hitbox",  Icon = "🎯"},
+    {Name = "Visual",  Icon = "✦"},
+    {Name = "Player",  Icon = "◉"},
+    {Name = "World",   Icon = "◈"},
+    {Name = "Troll",   Icon = "⚡"},
+    {Name = "Setting", Icon = "⚙"},
 }
 
 local TabBtns = {}
@@ -2139,19 +2214,19 @@ local function SelectTab(newIdx)
     local prev = TabBtns[CurrentTabIdx]
     local curr = TabBtns[newIdx]
 
-    TweenService:Create(prev.btn, TweenInfo.new(0.18, Enum.EasingStyle.Quint), {
-        Size = UDim2.new(0, 76, 1, -4),
+    TweenService:Create(prev.btn, TweenInfo.new(0.16, Enum.EasingStyle.Quint), {
+        Size = UDim2.new(0, 68, 1, -4),
         BackgroundTransparency = 0.56,
         TextColor3 = Color3.fromRGB(180, 198, 224)
     }):Play()
-    TweenService:Create(prev.stroke, TweenInfo.new(0.16), {Transparency = 0.35}):Play()
+    TweenService:Create(prev.stroke, TweenInfo.new(0.14), {Transparency = 0.35}):Play()
 
-    TweenService:Create(curr.btn, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-        Size = UDim2.new(0, 88, 1, -2),
+    TweenService:Create(curr.btn, TweenInfo.new(0.20, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Size = UDim2.new(0, 78, 1, -2),
         BackgroundTransparency = 0.24,
         TextColor3 = Color3.new(1, 1, 1)
     }):Play()
-    TweenService:Create(curr.stroke, TweenInfo.new(0.18), {Transparency = 0.04}):Play()
+    TweenService:Create(curr.stroke, TweenInfo.new(0.16), {Transparency = 0.04}):Play()
 
     TabPages[CurrentTabIdx].Visible = false
     TabPages[newIdx].Visible = true
@@ -2194,33 +2269,58 @@ UserInputService.InputEnded:Connect(function(inp)
     end
 end)
 
+-- Vuốt ngang qua lại giữa các tab trên vùng trang chức năng
+local swipeStartPos = nil
+local swipePointer = nil
+PagesContainer.InputBegan:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        swipeStartPos = inp.Position
+        swipePointer = inp
+    end
+end)
+UserInputService.InputEnded:Connect(function(inp)
+    if swipePointer and inp == swipePointer and swipeStartPos then
+        local dx = inp.Position.X - swipeStartPos.X
+        local dy = math.abs(inp.Position.Y - swipeStartPos.Y)
+        if math.abs(dx) > 55 and dy < 45 then
+            if dx < 0 and CurrentTabIdx < #TabsMeta then
+                SelectTab(CurrentTabIdx + 1)
+            elseif dx > 0 and CurrentTabIdx > 1 then
+                SelectTab(CurrentTabIdx - 1)
+            end
+        end
+        swipeStartPos = nil
+        swipePointer = nil
+    end
+end)
+
 local function MakeLiquidCard(parent, titleText, defaultState, callback, buildSubInputs)
-    local baseH = 42
+    local baseH = 38
     local card = Instance.new("Frame")
     card.Size = UDim2.new(1, -4, 0, baseH)
     card.ClipsDescendants = true
     card.ZIndex = 20
     card.Parent = parent
 
-    local cCorner, cStroke = DecorateTransparentGlass(card, 16, 1.15, 0.54)
+    local cCorner, cStroke = DecorateTransparentGlass(card, 18, 1.15, 0.54)
     local cScale = Instance.new("UIScale")
     cScale.Scale = 1
     cScale.Parent = card
 
     local hitArea = Instance.new("TextButton")
-    hitArea.Size = UDim2.new(1, -56, 0, baseH)
+    hitArea.Size = UDim2.new(1, -52, 0, baseH)
     hitArea.BackgroundTransparency = 1
     hitArea.Text = ""
     hitArea.ZIndex = 21
     hitArea.Parent = card
 
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -18, 1, 0)
-    lbl.Position = UDim2.new(0, 10, 0, 0)
+    lbl.Size = UDim2.new(1, -14, 1, 0)
+    lbl.Position = UDim2.new(0, 9, 0, 0)
     lbl.BackgroundTransparency = 1
     lbl.Text = titleText .. (buildSubInputs and "  ⚙▾" or "")
     lbl.Font = Enum.Font.GothamMedium
-    lbl.TextSize = 11
+    lbl.TextSize = 10
     lbl.TextColor3 = Color3.fromRGB(242, 248, 255)
     lbl.TextXAlignment = Enum.TextXAlignment.Left
     lbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -2229,8 +2329,8 @@ local function MakeLiquidCard(parent, titleText, defaultState, callback, buildSu
 
     local enabled = defaultState or false
     local swBg = Instance.new("TextButton")
-    swBg.Size = UDim2.new(0, 42, 0, 22)
-    swBg.Position = UDim2.new(1, -10, 0, 10)
+    swBg.Size = UDim2.new(0, 38, 0, 20)
+    swBg.Position = UDim2.new(1, -9, 0, 9)
     swBg.AnchorPoint = Vector2.new(1, 0)
     swBg.BackgroundColor3 = enabled and Color3.fromRGB(0, 185, 255) or Color3.fromRGB(36, 44, 62)
     swBg.BackgroundTransparency = 0.25
@@ -2240,8 +2340,8 @@ local function MakeLiquidCard(parent, titleText, defaultState, callback, buildSu
     Instance.new("UICorner", swBg).CornerRadius = UDim.new(1, 0)
 
     local swDot = Instance.new("Frame")
-    swDot.Size = UDim2.new(0, 16, 0, 16)
-    swDot.Position = enabled and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
+    swDot.Size = UDim2.new(0, 14, 0, 14)
+    swDot.Position = enabled and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
     swDot.BackgroundColor3 = Color3.new(1, 1, 1)
     swDot.ZIndex = 23
     swDot.Parent = swBg
@@ -2250,7 +2350,7 @@ local function MakeLiquidCard(parent, titleText, defaultState, callback, buildSu
     hitArea.InputBegan:Connect(function(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
             TweenService:Create(cScale, T_TENSION, {Scale = 1.03}):Play()
-            TweenService:Create(cCorner, T_TENSION, {CornerRadius = UDim.new(0, 21)}):Play()
+            TweenService:Create(cCorner, T_TENSION, {CornerRadius = UDim.new(0, 22)}):Play()
             TweenService:Create(cStroke, T_TENSION, {Transparency = 0.05}):Play()
         end
     end)
@@ -2258,7 +2358,7 @@ local function MakeLiquidCard(parent, titleText, defaultState, callback, buildSu
     hitArea.InputEnded:Connect(function(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
             TweenService:Create(cScale, T_SPRING, {Scale = 1}):Play()
-            TweenService:Create(cCorner, T_SPRING, {CornerRadius = UDim.new(0, 16)}):Play()
+            TweenService:Create(cCorner, T_SPRING, {CornerRadius = UDim.new(0, 18)}):Play()
             TweenService:Create(cStroke, T_SPRING, {Transparency = 0.22}):Play()
         end
     end)
@@ -2269,34 +2369,34 @@ local function MakeLiquidCard(parent, titleText, defaultState, callback, buildSu
             BackgroundColor3 = enabled and Color3.fromRGB(0, 185, 255) or Color3.fromRGB(36, 44, 62)
         }):Play()
         TweenService:Create(swDot, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-            Position = enabled and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
+            Position = enabled and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
         }):Play()
         if callback then pcall(callback, enabled) end
     end)
 
     local subHolder = Instance.new("Frame")
-    subHolder.Size = UDim2.new(1, -20, 0, 0)
-    subHolder.Position = UDim2.new(0, 10, 0, 44)
+    subHolder.Size = UDim2.new(1, -18, 0, 0)
+    subHolder.Position = UDim2.new(0, 9, 0, 40)
     subHolder.BackgroundTransparency = 1
     subHolder.Visible = false
     subHolder.ZIndex = 21
     subHolder.Parent = card
 
     local subLayout = Instance.new("UIListLayout")
-    subLayout.Padding = UDim.new(0, 5)
+    subLayout.Padding = UDim.new(0, 4)
     subLayout.Parent = subHolder
 
     local expandedCard = false
     local fullH = baseH
     if buildSubInputs then
-        fullH = baseH + buildSubInputs(subHolder) + 12
+        fullH = baseH + buildSubInputs(subHolder) + 10
     end
 
     hitArea.MouseButton1Click:Connect(function()
         if not buildSubInputs then return end
         expandedCard = not expandedCard
         subHolder.Visible = true
-        TweenService:Create(card, TweenInfo.new(0.32, Enum.EasingStyle.Quint), {
+        TweenService:Create(card, TweenInfo.new(0.30, Enum.EasingStyle.Quint), {
             Size = UDim2.new(1, -4, 0, expandedCard and fullH or baseH)
         }):Play()
     end)
@@ -2307,40 +2407,40 @@ end
 
 local function MakeSubBox(subParent, hintText, initVal, onCommit)
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, 0, 0, 16)
+    lbl.Size = UDim2.new(1, 0, 0, 15)
     lbl.BackgroundTransparency = 1
     lbl.Text = hintText
     lbl.TextColor3 = Color3.fromRGB(185, 200, 225)
-    lbl.TextSize = 10
+    lbl.TextSize = 9.5
     lbl.TextXAlignment = Enum.TextXAlignment.Left
     lbl.Font = Enum.Font.Gotham
     lbl.ZIndex = 22
     lbl.Parent = subParent
 
     local box = Instance.new("TextBox")
-    box.Size = UDim2.new(1, 0, 0, 25)
+    box.Size = UDim2.new(1, 0, 0, 23)
     box.BackgroundColor3 = Color3.fromRGB(12, 17, 28)
     box.BackgroundTransparency = 0.25
     box.Text = tostring(initVal)
     box.TextColor3 = Color3.new(1, 1, 1)
-    box.TextSize = 11
+    box.TextSize = 10.5
     box.Font = Enum.Font.GothamBold
     box.ZIndex = 22
     box.Parent = subParent
-    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 8)
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 10)
 
     box.FocusLost:Connect(function()
         pcall(onCommit, box.Text)
     end)
-    return 46
+    return 42
 end
 
 for idx, meta in ipairs(TabsMeta) do
     local tBtn = Instance.new("TextButton")
-    tBtn.Size = UDim2.new(0, 76, 1, -4)
+    tBtn.Size = UDim2.new(0, 68, 1, -4)
     tBtn.Text = meta.Icon .. " " .. meta.Name
     tBtn.Font = Enum.Font.GothamBold
-    tBtn.TextSize = 10
+    tBtn.TextSize = 9.5
     tBtn.TextColor3 = Color3.fromRGB(180, 198, 224)
     tBtn.AutoButtonColor = false
     tBtn.ZIndex = 20
@@ -2365,24 +2465,29 @@ for idx, meta in ipairs(TabsMeta) do
     EnableHoldDragList(pg)
 
     local pgLayout = Instance.new("UIListLayout")
-    pgLayout.Padding = UDim.new(0, 7)
+    pgLayout.Padding = UDim.new(0, 6)
     pgLayout.SortOrder = Enum.SortOrder.LayoutOrder
     pgLayout.Parent = pg
 
     if idx == 1 then -- COMBAT
-        MakeLiquidCard(pg, "Aimbot Head Snap + Auto Switch", false, function(v)
+        MakeLiquidCard(pg, "Aimbot Tâm Chuẩn + Lia Đầu Nhanh", false, function(v)
             Settings.Aimbot = v
             if not v then lockedAimPlayer = nil end
             SyncAllFloatingButtonStates()
         end, function(sub)
-            return MakeSubBox(sub, "FOV (20-500), Bám (0.25-1), Rung nhẹ (0-0.2):", Settings.AimbotFOV .. ", " .. Settings.AimbotSmooth .. ", " .. Settings.AimbotJitter, function(txt)
+            return MakeSubBox(sub, "FOV (20-500), Tốc độ lia (0.3-1.0, 1=tức thì):", Settings.AimbotFOV .. ", " .. Settings.AimbotSmooth, function(txt)
                 local sp = string.split(txt, ",")
                 if tonumber(sp[1]) then
                     Settings.AimbotFOV = math.clamp(tonumber(sp[1]), 20, 500)
                     if FOVCircle then FOVCircle.Radius = Settings.AimbotFOV end
                 end
-                if tonumber(sp[2]) then Settings.AimbotSmooth = math.clamp(tonumber(sp[2]), 0.25, 1) end
-                if tonumber(sp[3]) then Settings.AimbotJitter = math.clamp(tonumber(sp[3]), 0, 0.2) end
+                if tonumber(sp[2]) then Settings.AimbotSmooth = math.clamp(tonumber(sp[2]), 0.3, 1.0) end
+            end)
+        end)
+        MakeLiquidCard(pg, "Aimbot Quái Khi Cầm Súng / Vũ Khí", false, function(v) Settings.GunMobAimbot = v end, function(sub)
+            return MakeSubBox(sub, "Bán kính khóa quái khi cầm súng (40-500):", Settings.GunMobFOV, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.GunMobFOV = math.clamp(n, 40, 500) end
             end)
         end)
         MakeLiquidCard(pg, "Tự Động Chuyển Mục Tiêu Kế Tiếp", true, function(v)
@@ -2398,12 +2503,7 @@ for idx, meta in ipairs(TabsMeta) do
             Settings.AimbotButtonEnabled = v
             AimbotFloatBtn.Visible = v
         end)
-        MakeLiquidCard(pg, "Silent Aim Engine", false, function(v) Settings.SilentAim = v end, function(sub)
-            return MakeSubBox(sub, "Bán kính Silent Aim (20 - 500):", Settings.AimbotFOV, function(txt)
-                local n = tonumber(txt)
-                if n then Settings.AimbotFOV = math.clamp(n, 20, 500) end
-            end)
-        end)
+        MakeLiquidCard(pg, "Silent Aim Engine", false, function(v) Settings.SilentAim = v end)
         MakeLiquidCard(pg, "Auto Clicker / Fast Attack", false, function(v) SetAutoClicker(v) end, function(sub)
             return MakeSubBox(sub, "Độ trễ Click (0.01 - 1s):", Settings.ClickDelay, function(txt)
                 local n = tonumber(txt)
@@ -2411,38 +2511,22 @@ for idx, meta in ipairs(TabsMeta) do
             end)
         end)
         MakeLiquidCard(pg, "Target Strafe (Xoay vòng địch)", false, function(v) SetTargetStrafe(v) end, function(sub)
-            return MakeSubBox(sub, "Khoảng cách (4-30), Tốc độ (1-20):", Settings.StrafeDistance .. ", " .. Settings.StrafeSpeed, function(txt)
+            return MakeSubBox(sub, "Khoảng cách (4-30), Tốc độ (1-25):", Settings.StrafeDistance .. ", " .. Settings.StrafeSpeed, function(txt)
                 local sp = string.split(txt, ",")
                 if tonumber(sp[1]) then Settings.StrafeDistance = math.clamp(tonumber(sp[1]), 4, 30) end
-                if tonumber(sp[2]) then Settings.StrafeSpeed = math.clamp(tonumber(sp[2]), 1, 20) end
+                if tonumber(sp[2]) then Settings.StrafeSpeed = math.clamp(tonumber(sp[2]), 1, 25) end
             end)
         end)
-        MakeLiquidCard(pg, "Radar Kẻ Địch Gần Nhất", false, function(v) SetClosestEnemyRadar(v) end, function(sub)
-            return MakeSubBox(sub, "Bán kính quét Radar (20 - 300m):", Settings.RadarRange, function(txt)
-                local n = tonumber(txt)
-                if n then Settings.RadarRange = math.clamp(n, 20, 300) end
-            end)
-        end)
+        MakeLiquidCard(pg, "Radar Kẻ Địch Gần Nhất", false, function(v) SetClosestEnemyRadar(v) end)
         MakeLiquidCard(pg, "Nút Nổi Lướt Né Sang Ngang", false, function(v)
             Settings.DodgeButtonEnabled = v
             DodgeFloatBtn.Visible = v
-        end, function(sub)
-            return MakeSubBox(sub, "Khoảng cách né (4 - 50 studs):", Settings.DodgeDistance, function(txt)
-                local n = tonumber(txt)
-                if n then Settings.DodgeDistance = math.clamp(n, 4, 50) end
-            end)
         end)
         MakeLiquidCard(pg, "KillAura (Chém tự động xung quanh)", false, function(v) Settings.KillAura = v end, function(sub)
             return MakeSubBox(sub, "Bán kính KillAura (5 - 60 studs):", Settings.KillAuraRadius, function(txt)
                 local n = tonumber(txt)
                 if n then Settings.KillAuraRadius = math.clamp(n, 5, 60) end
             end)
-        end)
-        MakeLiquidCard(pg, "TriggerBot / Auto Block / Fast Attack", false, function(v)
-            Settings.TriggerBot = v; Settings.AutoBlock = v; Settings.FastAttack = v
-        end)
-        MakeLiquidCard(pg, "Gun Mod (No Recoil / No Spread)", false, function(v)
-            Settings.NoRecoil = v; Settings.NoSpread = v; Settings.InstantReload = v
         end)
 
     elseif idx == 2 then -- HITBOX
@@ -2476,7 +2560,6 @@ for idx, meta in ipairs(TabsMeta) do
                 if n then Settings.HitboxTransparent = math.clamp(n, 0, 0.95) end
             end)
         end)
-        MakeLiquidCard(pg, "Team Check & Auto Update Hitbox", true, function(v) Settings.HitboxAutoUpdate = v end)
         MakeLiquidCard(pg, "Reset Mọi Hitbox Về Mặc Định", false, function(v)
             if v then Settings.HitboxHead = false; Settings.HitboxTorso = false; Settings.HitboxWeapon = false; Settings.HitboxLimb = false end
         end)
@@ -2493,10 +2576,10 @@ for idx, meta in ipairs(TabsMeta) do
             EspFloatBtn.Visible = v
         end)
         MakeLiquidCard(pg, "Chams Wallhack Fill Color", false, function(v) Settings.Chams = v end, function(sub)
-            return MakeSubBox(sub, "Màu RGB (R, G, B, ví dụ 0, 235, 190):", "0, 200, 255", function(txt)
+            return MakeSubBox(sub, "Màu RGB (R, G, B, ví dụ 0, 235, 190):", "0, 215, 255", function(txt)
                 local s = string.split(txt, ",")
                 if #s >= 3 then
-                    Settings.ChamsColor = Color3.fromRGB(math.clamp(tonumber(s[1]) or 0, 0, 255), math.clamp(tonumber(s[2]) or 200, 0, 255), math.clamp(tonumber(s[3]) or 255, 0, 255))
+                    Settings.ChamsColor = Color3.fromRGB(math.clamp(tonumber(s[1]) or 0, 0, 255), math.clamp(tonumber(s[2]) or 215, 0, 255), math.clamp(tonumber(s[3]) or 255, 0, 255))
                 end
             end)
         end)
@@ -2506,7 +2589,6 @@ for idx, meta in ipairs(TabsMeta) do
                 if n then Settings.CrosshairSize = math.clamp(n, 4, 40) end
             end)
         end)
-        MakeLiquidCard(pg, "Glow Trail & Dash Ghost", false, function(v) SetGlowTrail(v); Settings.DashTrailEffect = v end)
         MakeLiquidCard(pg, "Fullbright & Xóa Sương Mù", false, function(v)
             Settings.Fullbright = v
             pcall(function() Lighting.FogEnd = v and 1e6 or 1000 end)
@@ -2517,31 +2599,34 @@ for idx, meta in ipairs(TabsMeta) do
                 if n then Settings.FOVValue = math.clamp(n, 50, 120) end
             end)
         end)
-        MakeLiquidCard(pg, "Tự Tối Ưu FPS Khi Đông Người", false, function(v) Settings.SmartCrowdFPS = v end, function(sub)
-            return MakeSubBox(sub, "Ngưỡng số người chơi (5 - 80):", Settings.CrowdThreshold, function(txt)
-                local n = tonumber(txt)
-                if n then Settings.CrowdThreshold = math.clamp(n, 5, 80) end
-            end)
-        end)
+        MakeLiquidCard(pg, "Tự Tối Ưu FPS Khi Đông Người", false, function(v) Settings.SmartCrowdFPS = v end)
         MakeLiquidCard(pg, "Viền Kính Đổi Màu Theo Thông Báo", true, function(v) Settings.ReactiveGlassColor = v end)
 
     elseif idx == 4 then -- PLAYER
-        MakeLiquidCard(pg, "Xuất Hồn / Nhập Hồn (Fly Cam 360°)", false, function(v) SetSoulMode(v) end, function(sub)
-            return MakeSubBox(sub, "Tốc độ bay hồn (10-250), Nhạy xoay (0.1-1):", Settings.SoulSpeed .. ", " .. Settings.SoulSensitivity, function(txt)
-                local sp = string.split(txt, ",")
-                if tonumber(sp[1]) then Settings.SoulSpeed = math.clamp(tonumber(sp[1]), 10, 250) end
-                if tonumber(sp[2]) then Settings.SoulSensitivity = math.clamp(tonumber(sp[2]), 0.1, 1) end
+        MakeLiquidCard(pg, "Tăng Tốc Chạy (Speed Mượt & Ổn Định)", false, function(v) SetSpeed(v) end, function(sub)
+            return MakeSubBox(sub, "Tốc độ chạy (16 - 500):", Settings.SpeedValue, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.SpeedValue = math.clamp(n, 16, 500) SyncAllFloatingButtonStates() end
             end)
         end)
-        MakeLiquidCard(pg, "Nút Nổi Xuất / Nhập Hồn", false, function(v)
-            Settings.SoulButtonEnabled = v
-            SoulFloatBtn.Visible = v
+        MakeLiquidCard(pg, "Xuyên Tường Kéo Qua Tường (Anti Cao)", false, function(v) SetWallPullTP(v) end, function(sub)
+            return MakeSubBox(sub, "Độ sâu kéo qua tường (2 - 18 studs):", Settings.WallPullDepth, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.WallPullDepth = math.clamp(n, 2, 18) end
+            end)
         end)
-        MakeLiquidCard(pg, "Nhập Hồn Tại Vị Trí Hồn Đang Đứng", false, function(v)
-            if v then ReturnSoulToBody(true) end
+        MakeLiquidCard(pg, "Đá Người Khác Văng Xa Khi Tới Gần", false, function(v) SetAntiApproachFling(v) end, function(sub)
+            return MakeSubBox(sub, "Bán kính (3-35), Lực đá văng (40-600):", Settings.ApproachRadius .. ", " .. Settings.ApproachFlingPower, function(txt)
+                local sp = string.split(txt, ",")
+                if tonumber(sp[1]) then Settings.ApproachRadius = math.clamp(tonumber(sp[1]), 3, 35) end
+                if tonumber(sp[2]) then Settings.ApproachFlingPower = math.clamp(tonumber(sp[2]), 40, 600) end
+            end)
         end)
-        MakeLiquidCard(pg, "Nhập Hồn Về Lại Xác Cũ", false, function(v)
-            if v then ReturnSoulToBody(false) end
+        MakeLiquidCard(pg, "Bring Người Chơi Lại Trước Mặt", false, function(v) SetBringPlayer(v) end, function(sub)
+            return MakeSubBox(sub, "Khoảng cách đứng trước mặt (2 - 25):", Settings.BringPlayerDist, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.BringPlayerDist = math.clamp(n, 2, 25) end
+            end)
         end)
         MakeLiquidCard(pg, "Fly 360° Cảm Ứng Ổn Định", false, function(v) SetFly(v) end, function(sub)
             return MakeSubBox(sub, "Tốc độ bay (5-260), Phản hồi (10-40):", Settings.FlySpeed .. ", " .. Settings.FlySmooth, function(txt)
@@ -2551,68 +2636,47 @@ for idx, meta in ipairs(TabsMeta) do
                 SyncAllFloatingButtonStates()
             end)
         end)
-        MakeLiquidCard(pg, "Nút Nổi Bật/Tắt Fly", false, function(v)
-            Settings.FlyButtonEnabled = v
-            FlyFloatBtn.Visible = v
-        end)
-        MakeLiquidCard(pg, "Nút Nổi Lướt (Dash) + Chỉnh Khoảng Cách", false, function(v)
-            Settings.DashButtonEnabled = v
-            DashFloatBtn.Visible = v
-        end, function(sub)
-            return MakeSubBox(sub, "Khoảng cách lướt (4-95), Hồi chiêu (0.1-3s):", Settings.DashDistance .. ", " .. Settings.DashCooldown, function(txt)
+        MakeLiquidCard(pg, "Xuất Hồn / Nhập Hồn (Fly Cam 360°)", false, function(v) SetSoulMode(v) end, function(sub)
+            return MakeSubBox(sub, "Tốc độ bay hồn (10-250), Nhạy xoay (0.1-1):", Settings.SoulSpeed .. ", " .. Settings.SoulSensitivity, function(txt)
                 local sp = string.split(txt, ",")
-                if tonumber(sp[1]) then Settings.DashDistance = math.clamp(tonumber(sp[1]), 4, 95) end
-                if tonumber(sp[2]) then Settings.DashCooldown = math.clamp(tonumber(sp[2]), 0.1, 3) end
-                SyncAllFloatingButtonStates()
+                if tonumber(sp[1]) then Settings.SoulSpeed = math.clamp(tonumber(sp[1]), 10, 250) end
+                if tonumber(sp[2]) then Settings.SoulSensitivity = math.clamp(tonumber(sp[2]), 0.1, 1) end
             end)
         end)
-        MakeLiquidCard(pg, "Chống Rơi Vực & Khóa Hướng Khi Lướt", true, function(v)
-            Settings.DashSafeVoid = v; Settings.DashLockView = v
+        MakeLiquidCard(pg, "Nhập Hồn Tại Vị Trí Hồn Đang Đứng", false, function(v)
+            if v then ReturnSoulToBody(true) end
         end)
-        MakeLiquidCard(pg, "Speed Chạy Cảm Ứng Ổn Định", false, function(v) SetSpeed(v) end, function(sub)
-            return MakeSubBox(sub, "Tốc độ chạy (16 - 500):", Settings.SpeedValue, function(txt)
-                local n = tonumber(txt)
-                if n then Settings.SpeedValue = math.clamp(n, 16, 500) SyncAllFloatingButtonStates() end
-            end)
+        MakeLiquidCard(pg, "Nhập Hồn Về Lại Xác Cũ", false, function(v)
+            if v then ReturnSoulToBody(false) end
         end)
-        MakeLiquidCard(pg, "Nút Nổi Bật/Tắt Speed", false, function(v)
-            Settings.SpeedButtonEnabled = v
-            SpeedFloatBtn.Visible = v
+        MakeLiquidCard(pg, "Nút Nổi Fly / Speed / Hồn / Lướt", false, function(v)
+            FlyFloatBtn.Visible = v; SpeedFloatBtn.Visible = v; SoulFloatBtn.Visible = v; DashFloatBtn.Visible = v
         end)
-        MakeLiquidCard(pg, "Noclip (Đi xuyên tường)", false, function(v) SetNoclip(v) end)
-        MakeLiquidCard(pg, "Nút Nổi Bật/Tắt Noclip", false, function(v)
-            Settings.NoclipButtonEnabled = v
-            NoclipFloatBtn.Visible = v
-        end)
+        MakeLiquidCard(pg, "Noclip (Đi xuyên tường thường)", false, function(v) SetNoclip(v) end)
         MakeLiquidCard(pg, "High Jump & Infinite Jump", false, function(v) Settings.HighJump = v; Settings.InfiniteJump = v end, function(sub)
             return MakeSubBox(sub, "Độ cao nhảy (50 - 500):", Settings.JumpPower, function(txt)
                 local n = tonumber(txt)
                 if n then Settings.JumpPower = math.clamp(n, 50, 500) end
             end)
         end)
-        MakeLiquidCard(pg, "Cảnh Báo Máu Thấp Thông Minh", true, function(v) Settings.SmartLowHpAlert = v end, function(sub)
-            return MakeSubBox(sub, "Ngưỡng cảnh báo % HP (5 - 80):", Settings.LowHpThreshold, function(txt)
-                local n = tonumber(txt)
-                if n then Settings.LowHpThreshold = math.clamp(n, 5, 80) end
-            end)
-        end)
         MakeLiquidCard(pg, "Spider Climb / Water Walk / Bhop", false, function(v)
             SetSpiderClimb(v); SetWaterWalk(v); Settings.Bhop = v
-        end, function(sub)
-            return MakeSubBox(sub, "Tốc độ bám tường Spider (10 - 100):", Settings.SpiderSpeed, function(txt)
-                local n = tonumber(txt)
-                if n then Settings.SpiderSpeed = math.clamp(n, 10, 100) end
-            end)
         end)
 
     elseif idx == 5 then -- WORLD
-        MakeLiquidCard(pg, "Touch TP (Chạm đâu Tele đó)", false, function(v) SetTouchTP(v) end)
-        MakeLiquidCard(pg, "Bring NPC / Quái lại gần", false, function(v) SetBringNPC(v) end, function(sub)
-            return MakeSubBox(sub, "Khoảng cách đứng trước mặt (1 - 20):", Settings.BringNPCDist, function(txt)
+        MakeLiquidCard(pg, "Bring Quái / NPC Lại Gần", false, function(v) SetBringNPC(v) end, function(sub)
+            return MakeSubBox(sub, "Khoảng cách đứng trước mặt (1 - 25):", Settings.BringNPCDist, function(txt)
                 local n = tonumber(txt)
-                if n then Settings.BringNPCDist = math.clamp(n, 1, 20) end
+                if n then Settings.BringNPCDist = math.clamp(n, 1, 25) end
             end)
         end)
+        MakeLiquidCard(pg, "Bring Mod / Vật Phẩm Rơi Lại Gần", false, function(v) SetBringMod(v) end, function(sub)
+            return MakeSubBox(sub, "Khoảng cách gom Mod/Item (1 - 25):", Settings.BringModDist, function(txt)
+                local n = tonumber(txt)
+                if n then Settings.BringModDist = math.clamp(n, 1, 25) end
+            end)
+        end)
+        MakeLiquidCard(pg, "Touch TP (Chạm đâu Tele đó)", false, function(v) SetTouchTP(v) end)
         MakeLiquidCard(pg, "Gravity Modifier (Chỉnh trọng lực)", false, function(v) Settings.GravityMod = v end, function(sub)
             return MakeSubBox(sub, "Trọng lực (0 - 500):", Settings.GravityValue, function(txt)
                 local n = tonumber(txt)
@@ -2672,11 +2736,8 @@ for idx, meta in ipairs(TabsMeta) do
                 if n then Settings.FlingSpinPower = math.clamp(n, 100, 3000) end
             end)
         end)
-        MakeLiquidCard(pg, "Sound Audio Spammer & Fake Lag", false, function(v)
-            Settings.SoundSpammer = v; Settings.FakeLag = v
-        end)
-        MakeLiquidCard(pg, "Headless & Cầu Vồng Nhân Vật", false, function(v)
-            Settings.HeadlessMode = v; Settings.RainbowColor = v
+        MakeLiquidCard(pg, "Headless Nhân Vật", false, function(v)
+            Settings.HeadlessMode = v
             pcall(function()
                 local head = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Head")
                 if head then head.Transparency = v and 1 or 0 end
@@ -2684,7 +2745,7 @@ for idx, meta in ipairs(TabsMeta) do
         end)
         MakeLiquidCard(pg, "Reset Mọi Hiệu Ứng Troll", false, function(v)
             if v then
-                Settings.ChatSpammer = false; Settings.Invisible = false; Settings.FlingMe = false; Settings.FakeLag = false
+                Settings.ChatSpammer = false; Settings.Invisible = false; Settings.FlingMe = false; Settings.FakeLag = false; Settings.AntiApproachFling = false
                 pcall(function()
                     local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                     if root then root.Anchored = false; root.AssemblyAngularVelocity = Vector3.zero end
@@ -2693,32 +2754,32 @@ for idx, meta in ipairs(TabsMeta) do
         end)
 
     elseif idx == 7 then -- SETTING
-        MakeLiquidCard(pg, "Đổi kích thước Dynamic Island", false, nil, function(sub)
-            return MakeSubBox(sub, "W, H (mặc định: 540, 456):", "540, 456", function(txt)
+        MakeLiquidCard(pg, "Đổi kích thước Menu (Nhỏ/Vừa)", false, nil, function(sub)
+            return MakeSubBox(sub, "W, H (mặc định gọn: 448, 376):", "448, 376", function(txt)
                 local s = string.split(txt, ",")
                 if #s >= 2 and isExpanded then
-                    EXPAND_W = math.clamp(tonumber(s[1]) or 540, 380, 760)
-                    EXPAND_H = math.clamp(tonumber(s[2]) or 456, 320, 660)
+                    EXPAND_W = math.clamp(tonumber(s[1]) or 448, 360, 720)
+                    EXPAND_H = math.clamp(tonumber(s[2]) or 376, 300, 620)
                     TweenService:Create(IslandShell, T_SPRING, {
                         Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H)
                     }):Play()
                 end
             end)
         end)
-        MakeLiquidCard(pg, "Test thông báo % HP trên Island", false, function(v)
-            if v then ShowSmartBanner("hp", "Máu còn 45% HP", 2.2, 0.45, Color3.fromRGB(255, 195, 75)) end
+        MakeLiquidCard(pg, "Đặt Lại Vị Trí Menu Về Giữa Trên", false, function(v)
+            if v then
+                IslandShell.Position = UDim2.new(0.5, 0, 0, TOP_OFFSET)
+            end
         end)
-        MakeLiquidCard(pg, "Test thông báo Hạ Gục trên Island", false, function(v)
-            if v then ShowSmartBanner("kill", "⚔ Đã hạ gục mục tiêu", 2.2, nil, Color3.fromRGB(95, 240, 165)) end
+        MakeLiquidCard(pg, "Test thông báo 'A rá a rá' khi hạ gục", false, function(v)
+            if v then ShowSmartBanner("kill", "A rá a rá! Hạ gục mục tiêu", 2.4, nil, Color3.fromRGB(95, 240, 165)) end
         end)
         MakeLiquidCard(pg, "Test đếm ngược hồi sinh", false, function(v)
             if v then BeginDeathCountdown() end
         end)
         MakeLiquidCard(pg, "Xoá Giao Diện (Unload UI)", false, function(v)
             if v then
-                SetSoulMode(false)
-                SetFly(false)
-                SetSpeed(false)
+                SetSoulMode(false); SetFly(false); SetSpeed(false); SetWallPullTP(false); SetAntiApproachFling(false)
                 pcall(function() ScreenGui:Destroy() end)
             end
         end)
@@ -2728,7 +2789,7 @@ for idx, meta in ipairs(TabsMeta) do
     table.insert(TabPages, pg)
 end
 
-TabBtns[1].btn.Size = UDim2.new(0, 88, 1, -2)
+TabBtns[1].btn.Size = UDim2.new(0, 78, 1, -2)
 TabBtns[1].btn.BackgroundTransparency = 0.24
 TabBtns[1].btn.TextColor3 = Color3.new(1, 1, 1)
 TabBtns[1].stroke.Transparency = 0.04
@@ -2743,12 +2804,12 @@ SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
 end)
 
 --==============================================================================--
---       MODULE DOORS TRONG CÙNG DYNAMIC ISLAND (ESP CỬA ĐÚNG + ITEM + QUÁI)   --
+--       MODULE DOORS NÂNG CAO: QUÉT RỘNG + BÁO QUÁI + CHUI ĐẤT SÂU + AIM QUÁI   --
 --==============================================================================--
 local DoorsPanel = Instance.new("ScrollingFrame")
 DoorsPanel.Name = RandId(10)
-DoorsPanel.Size = UDim2.new(1, 0, 1, -40)
-DoorsPanel.Position = UDim2.new(0, 0, 0, 40)
+DoorsPanel.Size = UDim2.new(1, 0, 1, -34)
+DoorsPanel.Position = UDim2.new(0, 0, 0, 34)
 DoorsPanel.BackgroundTransparency = 1
 DoorsPanel.ScrollBarThickness = 2
 DoorsPanel.ScrollBarImageColor3 = Color3.fromRGB(130, 220, 255)
@@ -2760,7 +2821,7 @@ DoorsPanel.Parent = ContentHost
 EnableHoldDragList(DoorsPanel)
 
 local DoorsListLayout = Instance.new("UIListLayout")
-DoorsListLayout.Padding = UDim.new(0, 7)
+DoorsListLayout.Padding = UDim.new(0, 6)
 DoorsListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 DoorsListLayout.Parent = DoorsPanel
 
@@ -2769,7 +2830,8 @@ espFolder.Name = RandId(12)
 espFolder.Parent = ScreenGui
 
 local doorEspOn, itemEspOn, entityEspOn, entityAlertOn = false, false, false, false
-local alertedMobs = {}
+local alertedMobKeys = {}
+local activeDoorsMobPositions = {}
 
 local function ClearEspByCat(cat)
     for _, ch in ipairs(espFolder:GetChildren()) do
@@ -2794,7 +2856,7 @@ local function TagEspObject(target, anchor, txt, col, cat)
     hl.Parent = espFolder
 
     local bb = Instance.new("BillboardGui")
-    bb.Size = UDim2.new(0, 112, 0, 20)
+    bb.Size = UDim2.new(0, 114, 0, 20)
     bb.StudsOffset = Vector3.new(0, 2.2, 0)
     bb.AlwaysOnTop = true
     bb.Adornee = anchor
@@ -2813,10 +2875,70 @@ local function TagEspObject(target, anchor, txt, col, cat)
     Instance.new("UICorner", lbl).CornerRadius = UDim.new(1, 0)
 end
 
+-- Danh sách quái DOORS mở rộng (đã loại bỏ Seek và Screech theo yêu cầu)
+local DOOR_MOBS_MAP = {
+    RushMoving = "Rush",
+    AmbushMoving = "Ambush",
+    Eyes = "Eyes",
+    Dupe = "Dupe",
+    FigureRig = "Figure",
+    Halt = "Halt",
+    A60 = "A-60",
+    A120 = "A-120",
+    Snare = "Snare",
+    Giggle = "Giggle",
+    Grumble = "Grumble",
+    Gloombat = "Gloombat"
+}
+
+local function IdentifyDoorsEntity(inst)
+    if not inst or not inst.Parent then return nil end
+    if DOOR_MOBS_MAP[inst.Name] then
+        return DOOR_MOBS_MAP[inst.Name]
+    end
+    local low = string.lower(inst.Name)
+    -- Loại bỏ tuyệt đối Seek và Screech
+    if string.find(low, "seek") or string.find(low, "screech") then
+        return nil
+    end
+    for k, label in pairs(DOOR_MOBS_MAP) do
+        if string.find(low, string.lower(k), 1, true) then
+            return label
+        end
+    end
+    if string.find(low, "rush") then return "Rush" end
+    if string.find(low, "ambush") then return "Ambush" end
+    if string.find(low, "eyes") then return "Eyes" end
+    if string.find(low, "figure") then return "Figure" end
+    if string.find(low, "dupe") then return "Dupe" end
+    if string.find(low, "halt") then return "Halt" end
+    if string.find(low, "giggle") then return "Giggle" end
+    if string.find(low, "grumble") then return "Grumble" end
+    return nil
+end
+
+GetDoorsEntityAimPos = function(cam, centerScreen, maxFov)
+    local bestPos, bestD = nil, (maxFov or 240)
+    for _, pos in ipairs(activeDoorsMobPositions) do
+        local sp, onScreen = cam:WorldToViewportPoint(pos)
+        if onScreen and sp.Z > 0 then
+            local d = (Vector2.new(sp.X, sp.Y) - centerScreen).Magnitude
+            if d <= bestD then
+                bestD = d
+                bestPos = pos
+            end
+        end
+    end
+    return bestPos
+end
+
+-- Vật phẩm DOORS mở rộng
 local USABLE_DOOR_ITEMS = {
     Key = true, KeyObtain = true, Lockpick = true, Lighter = true,
     Flashlight = true, Vitamins = true, Battery = true, Crucifix = true,
-    SkeletonKey = true, Bandage = true, Shakelight = true, LaserPointer = true
+    SkeletonKey = true, Bandage = true, Shakelight = true, LaserPointer = true,
+    StarJug = true, StarVial = true, Candle = true, Glowstick = true,
+    AlarmClock = true, Scanner = true, BulkheadKey = true, LibraryHintPaper = true
 }
 
 local function IsUsableItem(obj)
@@ -2825,29 +2947,88 @@ local function IsUsableItem(obj)
     local low = string.lower(obj.Name)
     if string.find(low, "shelf") or string.find(low, "book") or string.find(low, "drawer")
         or string.find(low, "cabinet") or string.find(low, "table") or string.find(low, "chair")
-        or string.find(low, "decor") or string.find(low, "curtain") then
+        or string.find(low, "decor") or string.find(low, "curtain") or string.find(low, "wardrobe") then
         return false
     end
     if obj:FindFirstChildWhichIsA("ProximityPrompt", true) or obj:FindFirstChildWhichIsA("ClickDetector", true) then
         if string.find(low, "key") or string.find(low, "light") or string.find(low, "battery")
-            or string.find(low, "vitamin") or string.find(low, "lockpick") or string.find(low, "crucifix") then
+            or string.find(low, "vitamin") or string.find(low, "lockpick") or string.find(low, "crucifix")
+            or string.find(low, "candle") or string.find(low, "band") or string.find(low, "clock") then
             return true
         end
     end
     return false
 end
 
-local DOOR_MOBS = {
-    RushMoving = "Rush", AmbushMoving = "Ambush", Eyes = "Eyes",
-    SeekMoving = "Seek", Screech = "Screech", Dupe = "Dupe",
-    FigureRig = "Figure", Halt = "Halt"
-}
+-- Tự chui xuống sâu dưới đất khi có quái nguy hiểm tới gần & chưa kịp chui tủ; hết sẽ tự ngoi lên
+local isUndergroundHidden = false
+local savedSurfaceCFrame = nil
+
+local function IsPlayerInsideCloset()
+    local char = LocalPlayer.Character
+    if not char then return false end
+    if char:GetAttribute("Hiding") == true or char:GetAttribute("InCloset") == true then
+        return true
+    end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return false end
+    local rooms = Workspace:FindFirstChild("CurrentRooms")
+    if rooms then
+        for _, desc in ipairs(rooms:GetDescendants()) do
+            if desc:IsA("Model") then
+                local n = string.lower(desc.Name)
+                if string.find(n, "wardrobe") or string.find(n, "closet") or string.find(n, "bed") then
+                    local pp = desc.PrimaryPart or desc:FindFirstChildWhichIsA("BasePart")
+                    if pp and (pp.Position - root.Position).Magnitude <= 4.5 then
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+local function SetUndergroundHideState(shouldHide, dangerPos)
+    pcall(function()
+        local char = LocalPlayer.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not root or not hum or hum.Health <= 0 then return end
+
+        if shouldHide then
+            if not isUndergroundHidden then
+                savedSurfaceCFrame = root.CFrame
+                isUndergroundHidden = true
+                ShowSmartBanner("alert", "🕳 Chưa kịp chui tủ • Xuống sâu dưới đất!", 2.2, nil, Color3.fromRGB(255, 165, 85))
+            end
+            local baseX = savedSurfaceCFrame and savedSurfaceCFrame.X or root.Position.X
+            local baseZ = savedSurfaceCFrame and savedSurfaceCFrame.Z or root.Position.Z
+            local baseY = savedSurfaceCFrame and savedSurfaceCFrame.Y or root.Position.Y
+            root.CFrame = CFrame.new(baseX, baseY - Settings.DoorsUndergroundDepth, baseZ)
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.Anchored = true
+        elseif isUndergroundHidden then
+            root.Anchored = false
+            root.AssemblyLinearVelocity = Vector3.zero
+            if savedSurfaceCFrame then
+                root.CFrame = savedSurfaceCFrame + Vector3.new(0, 1.5, 0)
+            else
+                root.CFrame = root.CFrame + Vector3.new(0, Settings.DoorsUndergroundDepth + 1.5, 0)
+            end
+            isUndergroundHidden = false
+            savedSurfaceCFrame = nil
+            ShowSmartBanner("alert", "✦ Quái đã qua • Tự ngoi lên mặt đất!", 2.0, nil, Color3.fromRGB(95, 240, 165))
+        end
+    end)
+end
 
 task.spawn(function()
     while ScreenGui.Parent do
         pcall(function()
             local rooms = Workspace:FindFirstChild("CurrentRooms")
             local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            activeDoorsMobPositions = {}
 
             if doorEspOn and rooms then
                 ClearEspByCat("door")
@@ -2868,50 +3049,96 @@ task.spawn(function()
                 ClearEspByCat("door")
             end
 
-            if itemEspOn and rooms then
+            if itemEspOn then
                 ClearEspByCat("item")
-                for _, desc in ipairs(rooms:GetDescendants()) do
-                    if IsUsableItem(desc) then
-                        local part = desc:IsA("BasePart") and desc or desc:FindFirstChildWhichIsA("BasePart", true)
-                        if part then
-                            TagEspObject(desc, part, desc.Name, Color3.fromRGB(255, 215, 90), "item")
-                        end
-                    end
-                end
-            else
-                ClearEspByCat("item")
-            end
-
-            if entityEspOn or entityAlertOn then
-                if entityEspOn then ClearEspByCat("entity") end
-                for _, ch in ipairs(Workspace:GetChildren()) do
-                    local mLabel = DOOR_MOBS[ch.Name]
-                    if mLabel then
-                        if entityAlertOn and not alertedMobs[ch] then
-                            alertedMobs[ch] = true
-                            ShowSmartBanner("alert", "⚠ Quái DOORS: " .. mLabel .. " đang tới!", 3.2, nil, Color3.fromRGB(255, 85, 95))
-                        end
-                        if entityEspOn then
-                            local part = ch:IsA("BasePart") and ch or ch:FindFirstChildWhichIsA("BasePart", true)
+                local searchRoots = {Workspace}
+                if rooms then table.insert(searchRoots, 1, rooms) end
+                for _, sr in ipairs(searchRoots) do
+                    for _, desc in ipairs(sr:GetDescendants()) do
+                        if IsUsableItem(desc) then
+                            local part = desc:IsA("BasePart") and desc or desc:FindFirstChildWhichIsA("BasePart", true)
                             if part then
-                                TagEspObject(ch, part, "Quái: " .. mLabel, Color3.fromRGB(255, 95, 110), "entity")
+                                TagEspObject(desc, part, desc.Name, Color3.fromRGB(255, 215, 90), "item")
                             end
                         end
                     end
                 end
             else
-                ClearEspByCat("entity")
+                ClearEspByCat("item")
+            end
+
+            -- Quét quái trên Workspace & CurrentRooms (loại bỏ Seek & Screech)
+            if entityEspOn then ClearEspByCat("entity") end
+            local closestDangerDist = math.huge
+            local closestDangerPos = nil
+
+            local function ScanContainerForMobs(container)
+                if not container then return end
+                for _, ch in ipairs(container:GetChildren()) do
+                    local mLabel = IdentifyDoorsEntity(ch)
+                    if mLabel then
+                        local part = ch:IsA("BasePart") and ch or ch:FindFirstChildWhichIsA("BasePart", true)
+                        if part then
+                            table.insert(activeDoorsMobPositions, part.Position)
+                            local mobKey = tostring(ch) .. "_" .. mLabel
+                            if entityAlertOn and not alertedMobKeys[mobKey] then
+                                alertedMobKeys[mobKey] = true
+                                ShowSmartBanner("alert", "⚠ Quái " .. mLabel .. " xuất hiện / lao tới!", 3.4, nil, Color3.fromRGB(255, 85, 95))
+                            end
+                            if entityEspOn then
+                                TagEspObject(ch, part, "Quái: " .. mLabel, Color3.fromRGB(255, 95, 110), "entity")
+                            end
+                            if root then
+                                local d = (part.Position - root.Position).Magnitude
+                                if d < closestDangerDist then
+                                    closestDangerDist = d
+                                    closestDangerPos = part.Position
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+            ScanContainerForMobs(Workspace)
+            ScanContainerForMobs(rooms)
+
+            if Settings.DoorsUndergroundHide then
+                local inCloset = IsPlayerInsideCloset()
+                if closestDangerPos and closestDangerDist <= Settings.DoorsDangerRadius and not inCloset then
+                    SetUndergroundHideState(true, closestDangerPos)
+                else
+                    SetUndergroundHideState(false, nil)
+                end
+            elseif isUndergroundHidden then
+                SetUndergroundHideState(false, nil)
             end
         end)
-        task.wait(0.35)
+        task.wait(0.22)
     end
 end)
 
+MakeLiquidCard(DoorsPanel, "Tự Chui Xuống Đất Sâu (Chưa Kịp Chui Tủ)", false, function(v)
+    Settings.DoorsUndergroundHide = v
+    SyncAllFloatingButtonStates()
+end, function(sub)
+    return MakeSubBox(sub, "Độ sâu dưới đất (6-40), Tầm báo quái (20-140):", Settings.DoorsUndergroundDepth .. ", " .. Settings.DoorsDangerRadius, function(txt)
+        local sp = string.split(txt, ",")
+        if tonumber(sp[1]) then Settings.DoorsUndergroundDepth = math.clamp(tonumber(sp[1]), 6, 40) end
+        if tonumber(sp[2]) then Settings.DoorsDangerRadius = math.clamp(tonumber(sp[2]), 20, 140) end
+    end)
+end)
+MakeLiquidCard(DoorsPanel, "Nút Nổi Bật/Tắt Xuống Đất Sâu", false, function(v)
+    Settings.UndergroundHideButtonEnabled = v
+    UndergroundFloatBtn.Visible = v
+end)
+MakeLiquidCard(DoorsPanel, "Aimbot Quái DOORS Khi Cầm Súng", false, function(v) Settings.DoorsGunAimbot = v end)
 MakeLiquidCard(DoorsPanel, "ESP Cửa đúng", false, function(v) doorEspOn = v end)
-MakeLiquidCard(DoorsPanel, "ESP Item dùng được", false, function(v) itemEspOn = v end)
-MakeLiquidCard(DoorsPanel, "ESP Quái", false, function(v) entityEspOn = v end)
-MakeLiquidCard(DoorsPanel, "Thông báo quái đến", false, function(v)
+MakeLiquidCard(DoorsPanel, "ESP Item dùng được (Rộng)", false, function(v) itemEspOn = v end)
+MakeLiquidCard(DoorsPanel, "ESP Quái (Rộng - Bỏ Seek/Screech)", false, function(v) entityEspOn = v end)
+MakeLiquidCard(DoorsPanel, "Thông báo quái spawn / lao tới", false, function(v)
     entityAlertOn = v
+    alertedMobKeys = {}
     if v then ShowSmartBanner("alert", "Đã bật cảnh báo quái DOORS", 1.8, nil, Color3.fromRGB(255, 195, 80)) end
 end)
 
@@ -2920,7 +3147,7 @@ end)
 --==============================================================================--
 local ConfirmBox = Instance.new("Frame")
 ConfirmBox.Name = RandId(10)
-ConfirmBox.Size = UDim2.new(1, -16, 0, 124)
+ConfirmBox.Size = UDim2.new(1, -16, 0, 118)
 ConfirmBox.Position = UDim2.new(0.5, 0, 0.5, 0)
 ConfirmBox.AnchorPoint = Vector2.new(0.5, 0.5)
 ConfirmBox.Visible = false
@@ -2933,12 +3160,12 @@ ConfirmScale.Scale = 0.88
 ConfirmScale.Parent = ConfirmBox
 
 local ConfirmPrompt = Instance.new("TextLabel")
-ConfirmPrompt.Size = UDim2.new(1, -24, 0, 52)
-ConfirmPrompt.Position = UDim2.new(0, 12, 0, 10)
+ConfirmPrompt.Size = UDim2.new(1, -20, 0, 48)
+ConfirmPrompt.Position = UDim2.new(0, 10, 0, 10)
 ConfirmPrompt.BackgroundTransparency = 1
 ConfirmPrompt.Text = "Xác nhận chuyển sang menu?"
 ConfirmPrompt.Font = Enum.Font.GothamBold
-ConfirmPrompt.TextSize = 11.5
+ConfirmPrompt.TextSize = 11
 ConfirmPrompt.TextColor3 = Color3.new(1, 1, 1)
 ConfirmPrompt.ZIndex = 26
 ConfirmPrompt.Parent = ConfirmBox
@@ -2963,10 +3190,10 @@ local function MorphMode(targetMode)
     task.delay(0.14, function()
         if activeSurface == targetMode and IslandShell.Parent then
             if targetMode == "MAIN" then
-                ModeLabel.Text = "ZAKA v3.2 // STEALTH GLASS"
+                ModeLabel.Text = "ZAKA v4.0 • ROUND GLASS"
                 MainPanel.Visible = true
             elseif targetMode == "DOORS" then
-                ModeLabel.Text = "DOORS // STEALTH GLASS"
+                ModeLabel.Text = "DOORS v4.0 • ROUND GLASS"
                 DoorsPanel.Visible = true
             end
         end
@@ -2976,12 +3203,12 @@ end
 
 local function MakeConfirmAction(label, rightSide, fillCol, onTap)
     local b = Instance.new("TextButton")
-    b.Size = UDim2.new(0.42, 0, 0, 32)
-    b.Position = UDim2.new(rightSide and 0.94 or 0.06, 0, 1, -14)
+    b.Size = UDim2.new(0.42, 0, 0, 30)
+    b.Position = UDim2.new(rightSide and 0.94 or 0.06, 0, 1, -12)
     b.AnchorPoint = Vector2.new(rightSide and 1 or 0, 1)
     b.Text = label
     b.Font = Enum.Font.GothamBold
-    b.TextSize = 11
+    b.TextSize = 10.5
     b.TextColor3 = Color3.new(1, 1, 1)
     b.AutoButtonColor = false
     b.ZIndex = 26
@@ -3007,15 +3234,15 @@ end)
 
 local function AddLeftRailBtn(shortTitle, modeKey, displayTitle)
     local b = Instance.new("TextButton")
-    b.Size = UDim2.new(1, -6, 0, 38)
+    b.Size = UDim2.new(1, -6, 0, 36)
     b.Text = shortTitle
     b.Font = Enum.Font.GothamBold
-    b.TextSize = 10.5
+    b.TextSize = 10
     b.TextColor3 = Color3.fromRGB(245, 250, 255)
     b.AutoButtonColor = false
     b.ZIndex = 19
     b.Parent = LeftMenuRail
-    local rCorner, rStroke = DecorateTransparentGlass(b, 16, 1.2, 0.50)
+    local rCorner, rStroke = DecorateTransparentGlass(b, 18, 1.2, 0.50)
     local rScale = Instance.new("UIScale")
     rScale.Scale = 1
     rScale.Parent = b
@@ -3023,7 +3250,7 @@ local function AddLeftRailBtn(shortTitle, modeKey, displayTitle)
     b.InputBegan:Connect(function(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
             TweenService:Create(rScale, T_TENSION, {Scale = 1.05}):Play()
-            TweenService:Create(rCorner, T_TENSION, {CornerRadius = UDim.new(0, 21)}):Play()
+            TweenService:Create(rCorner, T_TENSION, {CornerRadius = UDim.new(0, 22)}):Play()
             TweenService:Create(rStroke, T_TENSION, {Transparency = 0.05}):Play()
         end
     end)
@@ -3031,7 +3258,7 @@ local function AddLeftRailBtn(shortTitle, modeKey, displayTitle)
     b.InputEnded:Connect(function(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
             TweenService:Create(rScale, T_SPRING, {Scale = 1}):Play()
-            TweenService:Create(rCorner, T_SPRING, {CornerRadius = UDim.new(0, 16)}):Play()
+            TweenService:Create(rCorner, T_SPRING, {CornerRadius = UDim.new(0, 18)}):Play()
             TweenService:Create(rStroke, T_SPRING, {Transparency = 0.22}):Play()
         end
     end)
@@ -3055,8 +3282,8 @@ local function AddLeftRailBtn(shortTitle, modeKey, displayTitle)
     end)
 end
 
-AddLeftRailBtn("Zaka v3", "MAIN", "Menu Chính Zaka v3.2")
-AddLeftRailBtn("DOORS", "DOORS", "Menu DOORS")
+AddLeftRailBtn("Zaka v4", "MAIN", "Menu Chính Zaka v4.0")
+AddLeftRailBtn("DOORS", "DOORS", "Menu DOORS v4.0")
 
 --==============================================================================--
 --                  THU GỌN / MỞ RỘNG BẰNG HIỆU ỨNG CON CÁ                    --
@@ -3068,11 +3295,10 @@ local function CollapseToWave()
     ConfirmBox.Visible = false
     BodyHost.Visible = false
 
-    TweenService:Create(FishBody, T_PILL, {Size = UDim2.new(0, 16, 0, 12), Position = UDim2.new(0.5, 0, 0.5, 0)}):Play()
+    TweenService:Create(FishBody, T_PILL, {Size = UDim2.new(0, 14, 0, 11), Position = UDim2.new(0.5, 0, 0.5, 0)}):Play()
     TweenService:Create(ShellCorner, T_LIQUID_CLOSE, {CornerRadius = UDim.new(1, 0)}):Play()
     local tw = TweenService:Create(IslandShell, T_LIQUID_CLOSE, {
         Size = UDim2.new(0, ISLAND_W, 0, ISLAND_H),
-        Position = UDim2.new(0.5, 0, 0, TOP_OFFSET),
         BackgroundTransparency = 0.34
     })
     tw:Play()
@@ -3091,11 +3317,10 @@ local function ExpandFromWave()
     WaveLayer.Visible = false
     AlertLayer.Visible = false
 
-    TweenService:Create(FishBody, T_SPRING, {Size = UDim2.new(0, 22, 0, 14), Position = UDim2.new(0, 22, 0.5, 0)}):Play()
+    TweenService:Create(FishBody, T_SPRING, {Size = UDim2.new(0, 20, 0, 13), Position = UDim2.new(0, 20, 0.5, 0)}):Play()
     TweenService:Create(ShellCorner, T_LIQUID_OPEN, {CornerRadius = UDim.new(0, 28)}):Play()
     local tw = TweenService:Create(IslandShell, T_LIQUID_OPEN, {
         Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H),
-        Position = UDim2.new(0.5, 0, 0, TOP_OFFSET),
         BackgroundTransparency = 0.38
     })
     tw:Play()
@@ -3129,8 +3354,16 @@ FishToggleBtn.InputEnded:Connect(function(inp)
 end)
 
 FishToggleBtn.MouseButton1Click:Connect(CollapseToWave)
-WaveLayer.MouseButton1Click:Connect(ExpandFromWave)
-AlertLayer.MouseButton1Click:Connect(ExpandFromWave)
+WaveLayer.MouseButton1Click:Connect(function()
+    if not shellDragMoved then
+        ExpandFromWave()
+    end
+end)
+AlertLayer.MouseButton1Click:Connect(function()
+    if not shellDragMoved then
+        ExpandFromWave()
+    end
+end)
 
 isExpanded = true
 BodyHost.Visible = true
