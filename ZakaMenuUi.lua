@@ -1,12 +1,14 @@
 --[[
-    ZAKA PURE UI v6.3 - ENHANCED ANIMATIONS & EFFECTS + GUARANTEED MENU RENDER
+    ZAKA PURE UI v7.0 - ENGINEER ARCHITECTURE
+    - Khởi tạo UI an toàn ngay từ đầu, chống sập luồng khi nạp module
+    - Hệ thống hiệu ứng kỹ năng VFX, Dynamic Island, Nút nổi kéo thả & Anti-Hide/Destroy
 ]]
 
 local function SafeCall(fn, ...)
     if type(fn) ~= "function" then return false end
     local ok, err = pcall(fn, ...)
     if not ok then
-        warn("[Zaka v6.3]: " .. tostring(err))
+        warn("[Zaka v7.0]: " .. tostring(err))
     end
     return ok
 end
@@ -37,19 +39,20 @@ local function RandId(len)
     return table.concat(out)
 end
 
-local SESSION_KEY = "_ZKV63_" .. RandId(10)
+local SESSION_KEY = "_ZKV70_" .. RandId(10)
 
 --==============================================================================--
---                            CẤU HÌNH HỆ THỐNG (SETTINGS)                       --
+--                         TRUNG TÂM CẤU HÌNH (SETTINGS v7.0)                   --
 --==============================================================================--
 local Settings = {
+    -- Combat
     Aimbot = false,
-    AimbotFOV = 160,
-    AimbotSmooth = 0.64,
+    AimbotFOV = 165,
+    AimbotSmooth = 0.68,
     AimbotHeadOffset = 0.10,
     AimbotAutoSwitch = true,
     GunMobAimbot = false,
-    GunMobFOV = 230,
+    GunMobFOV = 240,
     SilentAim = false,
     AutoClicker = false,
     ClickDelay = 0.04,
@@ -59,8 +62,9 @@ local Settings = {
     KillAura = false,
     KillAuraRadius = 20,
     ClosestEnemyRadar = false,
-    RadarRange = 140,
+    RadarRange = 145,
 
+    -- Hitbox
     HitboxHead = false,
     HeadSize = 15,
     HitboxTorso = false,
@@ -71,6 +75,7 @@ local Settings = {
     HitboxLimb = false,
     LimbSize = 4,
 
+    -- Visual & Glass FX
     ESP = false,
     ESPBox = true,
     ESPName = true,
@@ -93,11 +98,12 @@ local Settings = {
     GlassBreathing = true,
     CardRippleGlow = true,
 
+    -- Movement & Anti-Approach / WallPull
     Speed = false,
     SpeedValue = 36,
     AutoSprint = false,
     Fly = false,
-    FlySpeed = 66,
+    FlySpeed = 68,
     FlySmooth = 28,
     WallPullTP = false,
     WallPullDepth = 5.5,
@@ -116,8 +122,9 @@ local Settings = {
     HighJump = false,
     JumpPower = 100,
 
+    -- Soul / Teleport
     SoulMode = false,
-    SoulSpeed = 72,
+    SoulSpeed = 74,
     SoulSensitivity = 0.32,
     SoulReturnToSoul = true,
     SoulVFXEnabled = true,
@@ -125,6 +132,7 @@ local Settings = {
     BringPlayerDist = 5,
     TouchTP = false,
 
+    -- Floating Skill Buttons & Dash
     DashButtonEnabled = false,
     DashDistance = 24,
     DashCooldown = 0.35,
@@ -140,6 +148,7 @@ local Settings = {
     EspButtonEnabled = false,
     UndergroundHideButtonEnabled = false,
 
+    -- World
     BringNPC = false,
     BringNPCDist = 5,
     BringMod = false,
@@ -150,14 +159,16 @@ local Settings = {
     InstantInteract = false,
     ClockTimeValue = 14,
 
+    -- DOORS
     DoorsFullbright = false,
     DoorsUndergroundHide = false,
     DoorsUndergroundDepth = 16,
     DoorsDangerRadius = 58,
     DoorsGunAimbot = false,
 
+    -- Troll & Alerts
     ChatSpammer = false,
-    SpamMessage = "A rá a rá - Zaka v6.3",
+    SpamMessage = "Zaka v7.0 - Pure Liquid FX",
     SpamDelay = 2,
     Invisible = false,
     FlingMe = false,
@@ -166,23 +177,23 @@ local Settings = {
     FlingAuraRadius = 14,
     FakeLag = false,
     HeadlessMode = false,
-
     SmartLowHpAlert = true,
     LowHpThreshold = 25,
     SmartProximityAlert = true,
 
+    -- UI Protection
     AntiMenuHide = true,
     AntiMenuDestroy = true,
     AntiMenuLockTopOrder = true,
 }
 
 --==============================================================================--
---          MOUNT SCREENGUI NGAY LẬP TỨC + ANTI-HIDE / ANTI-DESTROY          --
+--           KHỞI TẠO SCREENGUI AN TOÀN + BẢO VỆ CHỐNG ẨN / GỠ MENU          --
 --==============================================================================--
-local T_LIQUID_OPEN  = TweenInfo.new(0.34, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local T_LIQUID_CLOSE = TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
+local T_LIQUID_OPEN  = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local T_LIQUID_CLOSE = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
 local T_TENSION      = TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local T_SPRING       = TweenInfo.new(0.30, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local T_SPRING       = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local T_PILL         = TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 local function GetGuiTargets()
@@ -214,7 +225,7 @@ ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.DisplayOrder = 2147483647
 ScreenGui.Enabled = true
-ScreenGui:SetAttribute("_ZK_V63_UI_", true)
+ScreenGui:SetAttribute("_ZK_V70_UI_", true)
 ScreenGui:SetAttribute("_ZK_SID_", SESSION_KEY)
 
 local function MountGui()
@@ -239,8 +250,8 @@ local GlassAccents = {}
 
 local function DecorateGlass(target, radiusPx, strokePx, bgAlpha)
     target.Name = RandId(12)
-    target.BackgroundColor3 = Color3.fromRGB(16, 23, 38)
-    local baseAlpha = bgAlpha or 0.40
+    target.BackgroundColor3 = Color3.fromRGB(15, 22, 36)
+    local baseAlpha = bgAlpha or 0.38
     target.BackgroundTransparency = baseAlpha
     target.BorderSizePixel = 0
 
@@ -322,9 +333,9 @@ end
 --==============================================================================--
 --                  KHUNG DYNAMIC ISLAND + KÉO THẢ + ANIMATION MỞ             --
 --==============================================================================--
-local ISLAND_W, ISLAND_H = 148, 36
-local ALERT_W, ALERT_H = 276, 44
-local EXPAND_W, EXPAND_H = 454, 382
+local ISLAND_W, ISLAND_H = 152, 36
+local ALERT_W, ALERT_H = 280, 44
+local EXPAND_W, EXPAND_H = 458, 386
 local TOP_OFFSET = 14
 
 local isExpanded = true
@@ -698,7 +709,7 @@ local function RegisterKillWatch(model)
             if dist <= 120 then
                 rec.counted = true
                 local labelName = Players:GetPlayerFromCharacter(model) and Players:GetPlayerFromCharacter(model).DisplayName or model.Name
-                ShowSmartBanner("kill", "A rá a rá! Hạ gục " .. tostring(labelName), 2.6, nil, Color3.fromRGB(95, 240, 165))
+                ShowSmartBanner("kill", "✦ Hạ gục " .. tostring(labelName), 2.6, nil, Color3.fromRGB(95, 240, 165))
             end
         end
         rec.lastHp = hp
@@ -2236,7 +2247,7 @@ local LeftMenuRail = Instance.new("ScrollingFrame")
 LeftMenuRail.Name = RandId(10)
 LeftMenuRail.Size = UDim2.new(0, 76, 1, -16)
 LeftMenuRail.Position = UDim2.new(0, 8, 0, 8)
-LeftMenuRail.BackgroundColor3 = Color3.fromRGB(16, 23, 38)
+LeftMenuRail.BackgroundColor3 = Color3.fromRGB(15, 22, 36)
 LeftMenuRail.BackgroundTransparency = 0.54
 LeftMenuRail.ScrollBarThickness = 2
 LeftMenuRail.CanvasSize = UDim2.new(0, 0, 0, 0)
@@ -2285,7 +2296,7 @@ local ModeLabel = Instance.new("TextLabel")
 ModeLabel.Size = UDim2.new(1, -10, 1, 0)
 ModeLabel.Position = UDim2.new(0, 6, 0, 0)
 ModeLabel.BackgroundTransparency = 1
-ModeLabel.Text = "ZAKA v6.3 • FX ANIMATION ON"
+ModeLabel.Text = "ZAKA v7.0 • ENGINEER FX"
 ModeLabel.Font = Enum.Font.GothamBlack
 ModeLabel.TextSize = 9.5
 ModeLabel.TextColor3 = Color3.fromRGB(245, 250, 255)
@@ -2370,7 +2381,7 @@ local SearchInput = Instance.new("TextBox")
 SearchInput.Size = UDim2.new(1, -14, 1, 0)
 SearchInput.Position = UDim2.new(0, 8, 0, 0)
 SearchInput.BackgroundTransparency = 1
-SearchInput.PlaceholderText = "🔍 Tìm chức năng Zaka v6.3..."
+SearchInput.PlaceholderText = "🔍 Tìm chức năng Zaka v7.0..."
 SearchInput.PlaceholderColor3 = Color3.fromRGB(155, 175, 205)
 SearchInput.Text = ""
 SearchInput.TextColor3 = Color3.fromRGB(245, 250, 255)
@@ -2385,7 +2396,7 @@ local TopTabsBar = Instance.new("ScrollingFrame")
 TopTabsBar.Name = RandId(10)
 TopTabsBar.Size = UDim2.new(1, 0, 0, 30)
 TopTabsBar.Position = UDim2.new(0, 0, 0, 30)
-TopTabsBar.BackgroundColor3 = Color3.fromRGB(16, 23, 38)
+TopTabsBar.BackgroundColor3 = Color3.fromRGB(15, 22, 36)
 TopTabsBar.BackgroundTransparency = 0.56
 TopTabsBar.ScrollBarThickness = 0
 TopTabsBar.CanvasSize = UDim2.new(0, 0, 0, 0)
@@ -3053,19 +3064,19 @@ for idx, meta in ipairs(TabsMeta) do
             end
         end)
         MakeLiquidCard(pg, "Đổi kích thước Menu (Nhỏ/Vừa)", false, nil, function(sub)
-            return MakeSubBox(sub, "W, H (mặc định gọn: 454, 382):", "454, 382", function(txt)
+            return MakeSubBox(sub, "W, H (mặc định gọn: 458, 386):", "458, 386", function(txt)
                 local s = string.split(txt, ",")
                 if #s >= 2 and isExpanded then
-                    EXPAND_W = math.clamp(tonumber(s[1]) or 454, 360, 720)
-                    EXPAND_H = math.clamp(tonumber(s[2]) or 382, 300, 620)
+                    EXPAND_W = math.clamp(tonumber(s[1]) or 458, 360, 720)
+                    EXPAND_H = math.clamp(tonumber(s[2]) or 386, 300, 620)
                     TweenService:Create(IslandShell, T_SPRING, {
                         Size = UDim2.new(0, EXPAND_W, 0, EXPAND_H)
                     }):Play()
                 end
             end)
         end)
-        MakeLiquidCard(pg, "Test thông báo 'A rá a rá' khi hạ gục", false, function(v)
-            if v then ShowSmartBanner("kill", "A rá a rá! Hạ gục mục tiêu", 2.4, nil, Color3.fromRGB(95, 240, 165)) end
+        MakeLiquidCard(pg, "Test thông báo hạ gục mục tiêu", false, function(v)
+            if v then ShowSmartBanner("kill", "✦ Hạ gục mục tiêu", 2.4, nil, Color3.fromRGB(95, 240, 165)) end
         end)
         MakeLiquidCard(pg, "Test đếm ngược hồi sinh", false, function(v)
             if v then BeginDeathCountdown() end
@@ -3486,10 +3497,10 @@ local function MorphMode(targetMode)
     task.delay(0.14, function()
         if activeSurface == targetMode and IslandShell.Parent then
             if targetMode == "MAIN" then
-                ModeLabel.Text = "ZAKA v6.3 • FX ANIMATION ON"
+                ModeLabel.Text = "ZAKA v7.0 • ENGINEER FX"
                 MainPanel.Visible = true
             elseif targetMode == "DOORS" then
-                ModeLabel.Text = "DOORS v6.3 • FX ANIMATION ON"
+                ModeLabel.Text = "DOORS v7.0 • ENGINEER FX"
                 DoorsPanel.Visible = true
             end
         end
@@ -3578,8 +3589,8 @@ local function AddLeftRailBtn(shortTitle, modeKey, displayTitle)
     end)
 end
 
-AddLeftRailBtn("Zaka v6.3", "MAIN", "Menu Chính Zaka v6.3")
-AddLeftRailBtn("DOORS", "DOORS", "Menu DOORS v6.3")
+AddLeftRailBtn("Zaka v7.0", "MAIN", "Menu Chính Zaka v7.0")
+AddLeftRailBtn("DOORS", "DOORS", "Menu DOORS v7.0")
 
 --==============================================================================--
 --                  THU GỌN / MỞ RỘNG BẰNG HIỆU ỨNG CON CÁ                    --
