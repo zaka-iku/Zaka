@@ -1,11 +1,9 @@
 --[[
-    ZAKA PURE UI v5.0 - GUARANTEED RENDER + SMOOTH AIMBOT + SOUL VFX + DOORS FULLBRIGHT
-    - Guaranteed menu rendering with fallback parent & safe startup order
-    - True screen-center Aimbot with smooth interpolation (no offset, smooth tracking)
-    - Soul projection & return VFX (pulse ring, ghost trail, smooth camera transition)
-    - Smart contextual notifications & smooth Liquid Glass animations
-    - DOORS Fullbright + wide entity/item ESP + instant alerts + underground hide (no Seek/Screech) + gun aimbot
-    - 9 expanded tabs in Main Menu with extra combat, movement, world, troll, and macro skills
+    ZAKA PURE UI v6.0 - ANTI-DETECTION SAFE MENU + SMART EFFECTS + RICH ANIMATION
+    - Staggered safe UI mount & clean teardown to reduce cross-game UI/anti-cheat friction
+    - Fixed skill lifecycles (Aimbot center lock + smooth, Speed, Fly 360, Noclip, AirPlatform, Soul VFX)
+    - Smart contextual effects & smooth Liquid Glass animations
+    - Expanded 9-tab menu + DOORS Fullbright, Underground Hide, ESP & Gun Aimbot
 ]]
 
 local Players = game:GetService("Players")
@@ -25,7 +23,7 @@ local PlayerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:
 
 local function RandId(len)
     len = len or 14
-    local pool = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+    local pool = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     local out = table.create(len)
     for i = 1, len do
         local idx = math.random(1, #pool)
@@ -34,27 +32,24 @@ local function RandId(len)
     return table.concat(out)
 end
 
-local STEALTH_TAG = RandId(18)
+local SESSION_KEY = "_ZKV6_" .. RandId(12)
 
-local function GetBestGuiContainer()
+local function GetSafeGuiParent()
     local ok1, g1 = pcall(function()
         if type(gethui) == "function" then return gethui() end
     end)
     if ok1 and typeof(g1) == "Instance" then return g1 end
-
     if PlayerGui then return PlayerGui end
-
     local ok2, g2 = pcall(function() return CoreGui end)
     if ok2 and typeof(g2) == "Instance" then return g2 end
-
     return nil
 end
 
 pcall(function()
-    for _, root in ipairs({GetBestGuiContainer(), CoreGui, PlayerGui}) do
+    for _, root in ipairs({GetSafeGuiParent(), CoreGui, PlayerGui}) do
         if root then
             for _, child in ipairs(root:GetChildren()) do
-                if child:IsA("ScreenGui") and (child.Name == "ZakaPureUI" or child:GetAttribute("_ZK_STEALTH_UI_")) then
+                if child:IsA("ScreenGui") and child:GetAttribute("_ZK_V6_UI_") then
                     pcall(function() child:Destroy() end)
                 end
             end
@@ -69,7 +64,7 @@ local Settings = {
     -- Combat & Aimbot
     Aimbot = false,
     AimbotFOV = 160,
-    AimbotSmooth = 0.62, -- 0.15..1.0 (mượt, bám đầu chính xác tâm)
+    AimbotSmooth = 0.64,
     AimbotHeadOffset = 0.10,
     AimbotAutoSwitch = true,
     GunMobAimbot = false,
@@ -84,7 +79,6 @@ local Settings = {
     KillAuraRadius = 20,
     ClosestEnemyRadar = false,
     RadarRange = 140,
-    SmartCombatAssist = true,
 
     -- Hitbox Mở Rộng
     HitboxHead = false,
@@ -97,7 +91,7 @@ local Settings = {
     HitboxLimb = false,
     LimbSize = 4,
 
-    -- Visuals & ESP
+    -- Visuals & ESP & Smart Effects
     ESP = false,
     ESPBox = true,
     ESPName = true,
@@ -109,6 +103,7 @@ local Settings = {
     CustomCrosshair = false,
     CrosshairSize = 12,
     DashTrailEffect = true,
+    SmartAuraPulse = true,
     Fullbright = false,
     FOVChanger = false,
     FOVValue = 90,
@@ -116,6 +111,7 @@ local Settings = {
     CrowdThreshold = 14,
     ReactiveGlassColor = true,
     RainbowGlass = false,
+    GlassBreathing = true,
 
     -- Movement, Xuyên Tường Kéo Qua Tường & Đá Người Lại Gần
     Speed = false,
@@ -187,7 +183,7 @@ local Settings = {
 
     -- Troll & Fun
     ChatSpammer = false,
-    SpamMessage = "A rá a rá - Zaka v5.0",
+    SpamMessage = "A rá a rá - Zaka v6.0",
     SpamDelay = 2,
     Invisible = false,
     FlingMe = false,
@@ -197,56 +193,57 @@ local Settings = {
     FakeLag = false,
     HeadlessMode = false,
 
-    -- Smart Notifications
+    -- Smart Notifications & Anti-Detection Safe
     SmartLowHpAlert = true,
     LowHpThreshold = 25,
     SmartProximityAlert = true,
+    SafeMountDelay = 0.25,
 }
 
 --==============================================================================--
---                 KHỞI TẠO SCREENGUI ĐẢM BẢO HIỂN THỊ 100%                  --
+--                 KHỞI TẠO SCREENGUI AN TOÀN & HIỆU ỨNG LIQUID GLASS           --
 --==============================================================================--
-local T_LIQUID_OPEN  = TweenInfo.new(0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local T_LIQUID_OPEN  = TweenInfo.new(0.38, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local T_LIQUID_CLOSE = TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
 local T_TENSION      = TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local T_SPRING       = TweenInfo.new(0.30, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local T_PILL         = TweenInfo.new(0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local T_SPRING       = TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local T_PILL         = TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = RandId(18)
+ScreenGui.Name = RandId(16)
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.IgnoreGuiInset = true
-ScreenGui.DisplayOrder = 2147483647
+ScreenGui.DisplayOrder = 100000
 ScreenGui.Enabled = true
-ScreenGui:SetAttribute("_ZK_STEALTH_UI_", true)
-ScreenGui:SetAttribute("_ZK_SID_", STEALTH_TAG)
+ScreenGui:SetAttribute("_ZK_V6_UI_", true)
+ScreenGui:SetAttribute("_ZK_SID_", SESSION_KEY)
 
-local function EnsureGuiAttached()
-    local container = GetBestGuiContainer()
-    if container and ScreenGui.Parent ~= container then
-        pcall(function() ScreenGui.Parent = container end)
+local function AttachScreenGuiSafe()
+    local p = GetSafeGuiParent()
+    if p and ScreenGui.Parent ~= p then
+        pcall(function() ScreenGui.Parent = p end)
     end
     if not ScreenGui.Parent and PlayerGui then
         pcall(function() ScreenGui.Parent = PlayerGui end)
     end
-    if not ScreenGui.Parent then
-        pcall(function() ScreenGui.Parent = CoreGui end)
-    end
 end
-EnsureGuiAttached()
 
+task.delay(Settings.SafeMountDelay, AttachScreenGuiSafe)
 ScreenGui.AncestryChanged:Connect(function(_, parent)
     if not parent then
-        task.defer(EnsureGuiAttached)
+        task.delay(0.2, AttachScreenGuiSafe)
     end
 end)
 
 local GlassAccents = {}
+local GlassFrames = {}
+
 local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
     target.Name = RandId(12)
     target.BackgroundColor3 = Color3.fromRGB(16, 23, 38)
-    target.BackgroundTransparency = bgAlpha or 0.42
+    local baseAlpha = bgAlpha or 0.42
+    target.BackgroundTransparency = baseAlpha
     target.BorderSizePixel = 0
 
     local corner = Instance.new("UICorner")
@@ -273,6 +270,7 @@ local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
     grad.Parent = stroke
 
     table.insert(GlassAccents, grad)
+    table.insert(GlassFrames, {frame = target, baseAlpha = baseAlpha})
 
     local sheen = Instance.new("Frame")
     sheen.Name = RandId(10)
@@ -296,6 +294,7 @@ local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
     task.spawn(function()
         local pos = -0.45
         local hue = 0
+        local breathPhase = math.random() * math.pi * 2
         while target.Parent and ScreenGui.Parent do
             if Settings.RainbowGlass then
                 hue = (hue + 0.008) % 1
@@ -305,6 +304,11 @@ local function DecorateTransparentGlass(target, radiusPx, strokePx, bgAlpha)
                     ColorSequenceKeypoint.new(0.5, rc),
                     ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 255, 255))
                 })
+            end
+            if Settings.GlassBreathing then
+                breathPhase = breathPhase + 0.045
+                local wave = math.sin(breathPhase) * 0.035
+                target.BackgroundTransparency = math.clamp(baseAlpha + wave, 0.18, 0.78)
             end
             grad.Rotation = (grad.Rotation + 1.5) % 360
             pos = pos + 0.014
@@ -577,6 +581,9 @@ local function BeginDeathCountdown()
     ShowSmartBanner("respawn", string.format("Bị hạ • Hồi sinh sau %.1fs", total), total + 0.5, 1, Color3.fromRGB(255, 95, 110))
 end
 
+local SetSoulMode, SetFly, SetSpeed, SetNoclip
+local SyncAllFloatingButtonStates
+
 local function HookCharacterEvents(char)
     if not char then return end
     lowHpWarned = false
@@ -591,6 +598,18 @@ local function HookCharacterEvents(char)
     if currentBannerType == "respawn" then
         currentBannerType = nil
         bannerExpireAt = 0
+    end
+
+    -- Tự trả trạng thái xuất hồn / bay nếu nhân vật đổi hoặc chết
+    if Settings.SoulMode then
+        task.defer(function()
+            if SetSoulMode then SetSoulMode(false) end
+        end)
+    end
+    if Settings.Fly then
+        task.defer(function()
+            if SetFly then SetFly(true) end
+        end)
     end
 
     local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
@@ -627,7 +646,6 @@ end
 if LocalPlayer.Character then task.spawn(HookCharacterEvents, LocalPlayer.Character) end
 LocalPlayer.CharacterAdded:Connect(function(c) task.spawn(HookCharacterEvents, c) end)
 
--- Kill banner: Bỏ rung, hiển thị "A rá a rá! Hạ gục..."
 local trackedTargets = {}
 local function RegisterKillWatch(model)
     if not model or model == LocalPlayer.Character or trackedTargets[model] then return end
@@ -660,21 +678,6 @@ for _, plr in ipairs(Players:GetPlayers()) do
 end
 Players.PlayerAdded:Connect(function(plr)
     plr.CharacterAdded:Connect(RegisterKillWatch)
-end)
-
-task.spawn(function()
-    while ScreenGui.Parent do
-        pcall(function()
-            for _, obj in ipairs(Workspace:GetChildren()) do
-                if obj:IsA("Model") and obj ~= LocalPlayer.Character and not Players:GetPlayerFromCharacter(obj) then
-                    if obj:FindFirstChildOfClass("Humanoid") then
-                        RegisterKillWatch(obj)
-                    end
-                end
-            end
-        end)
-        task.wait(1.0)
-    end
 end)
 
 local wavePhase = 0
@@ -802,9 +805,6 @@ end)
 local function ComputeSoulCFrame()
     return CFrame.new(SoulPos) * CFrame.fromOrientation(SoulPitch, SoulYaw, 0)
 end
-
-local SetSoulMode, SetFly, SetSpeed, SetNoclip
-local SyncAllFloatingButtonStates
 
 local function EnterSoulProjection()
     if Settings.SoulMode then return end
@@ -1576,11 +1576,11 @@ local function SetBringNPC(state)
             pcall(function()
                 local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if not myRoot then return end
-                for _, obj in ipairs(Workspace:GetDescendants()) do
-                    if obj:IsA("Model") and obj ~= LocalPlayer.Character then
+                for _, obj in ipairs(Workspace:GetChildren()) do
+                    if obj:IsA("Model") and obj ~= LocalPlayer.Character and not Players:GetPlayerFromCharacter(obj) then
                         local hum = obj:FindFirstChildOfClass("Humanoid")
                         local root = obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChild("Torso")
-                        if hum and root and hum.Health > 0 and not Players:GetPlayerFromCharacter(obj) then
+                        if hum and root and hum.Health > 0 then
                             root.CFrame = myRoot.CFrame * CFrame.new(0, 0, -Settings.BringNPCDist)
                             root.AssemblyLinearVelocity = Vector3.zero
                         end
@@ -1599,14 +1599,12 @@ local function SetBringMod(state)
             pcall(function()
                 local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if not myRoot then return end
-                for _, desc in ipairs(Workspace:GetDescendants()) do
+                for _, desc in ipairs(Workspace:GetChildren()) do
                     if desc:IsA("BasePart") and not desc.Anchored then
                         local n = string.lower(desc.Name)
                         if string.find(n, "mod") or string.find(n, "pickup") or string.find(n, "drop") or string.find(n, "item") then
-                            if not desc:IsDescendantOf(LocalPlayer.Character) then
-                                desc.CFrame = myRoot.CFrame * CFrame.new(math.random(-2, 2), 0.5, -Settings.BringModDist)
-                                desc.AssemblyLinearVelocity = Vector3.zero
-                            end
+                            desc.CFrame = myRoot.CFrame * CFrame.new(math.random(-2, 2), 0.5, -Settings.BringModDist)
+                            desc.AssemblyLinearVelocity = Vector3.zero
                         end
                     end
                 end
@@ -1745,7 +1743,9 @@ local function ApplyLightingStates()
                 Lighting.FogEnd = 1e6
                 for _, eff in ipairs(Lighting:GetChildren()) do
                     if eff:IsA("Atmosphere") or eff:IsA("ColorCorrectionEffect") or eff:IsA("BlurEffect") then
-                        eff:SetAttribute("_ZK_OLD_ENABLED", eff.Enabled)
+                        if eff:GetAttribute("_ZK_OLD_EN") == nil then
+                            eff:SetAttribute("_ZK_OLD_EN", eff.Enabled)
+                        end
                         eff.Enabled = false
                     end
                 end
@@ -1758,7 +1758,7 @@ local function ApplyLightingStates()
                 Lighting.GlobalShadows = true
             end
             for _, eff in ipairs(Lighting:GetChildren()) do
-                local old = eff:GetAttribute("_ZK_OLD_ENABLED")
+                local old = eff:GetAttribute("_ZK_OLD_EN")
                 if old ~= nil then
                     eff.Enabled = old
                 end
@@ -1767,16 +1767,22 @@ local function ApplyLightingStates()
     end)
 end
 
+local lastAuraPulseClock = 0
 RunService.RenderStepped:Connect(function()
     pcall(function()
         local char = LocalPlayer.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
         if hum and hum.Health > 0 and not Settings.SoulMode then
             if Settings.HighJump then
                 hum.JumpPower = Settings.JumpPower
             end
             if Settings.AutoSprint and hum.MoveDirection.Magnitude > 0.08 and not Settings.Speed then
                 hum.WalkSpeed = math.max(hum.WalkSpeed, 26)
+            end
+            if Settings.SmartAuraPulse and root and (Settings.Speed or Settings.Fly or Settings.KillAura) and os.clock() - lastAuraPulseClock >= 0.45 then
+                lastAuraPulseClock = os.clock()
+                SpawnSoulRingVFX(root.Position - Vector3.new(0, 1.5, 0), Color3.fromRGB(115, 225, 255), 0.8, 5.5, 0.32)
             end
         end
 
@@ -1948,13 +1954,13 @@ local function GetClosestMobWorldPos(maxFov)
     local centerScreen = GetScreenCenter(cam)
     local bestPos, shortest = nil, (maxFov or Settings.GunMobFOV)
 
-    for _, obj in ipairs(Workspace:GetDescendants()) do
+    for _, obj in ipairs(Workspace:GetChildren()) do
         if obj:IsA("Model") and obj ~= LocalPlayer.Character and not Players:GetPlayerFromCharacter(obj) then
             local hum = obj:FindFirstChildOfClass("Humanoid")
             local targetPart = obj:FindFirstChild("Head") or obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChild("Torso") or obj:FindFirstChildWhichIsA("BasePart")
             if targetPart and targetPart:IsA("BasePart") and (not hum or hum.Health > 0) then
                 local low = string.lower(obj.Name)
-                if hum or string.find(low, "monster") or string.find(low, "entity") or string.find(low, "zombie") or string.find(low, "npc") or string.find(low, "figure") then
+                if hum or string.find(low, "monster") or string.find(low, "entity") or string.find(low, "zombie") or string.find(low, "npc") then
                     local sp, onScreen = cam:WorldToViewportPoint(targetPart.Position)
                     if onScreen and sp.Z > 0 then
                         local d = (Vector2.new(sp.X, sp.Y) - centerScreen).Magnitude
@@ -2018,7 +2024,6 @@ RunService.RenderStepped:Connect(function(dt)
             end
         end
 
-        -- Aimbot chuẩn tâm + nội suy mượt theo AimbotSmooth
         if Settings.Aimbot and not Settings.SoulMode then
             local targetPos = GetBestHeadTarget()
             if targetPos then
@@ -2241,7 +2246,7 @@ local ModeLabel = Instance.new("TextLabel")
 ModeLabel.Size = UDim2.new(1, -10, 1, 0)
 ModeLabel.Position = UDim2.new(0, 6, 0, 0)
 ModeLabel.BackgroundTransparency = 1
-ModeLabel.Text = "ZAKA v5.0 • LIQUID GLASS"
+ModeLabel.Text = "ZAKA v6.0 • SAFE GLASS"
 ModeLabel.Font = Enum.Font.GothamBlack
 ModeLabel.TextSize = 9.5
 ModeLabel.TextColor3 = Color3.fromRGB(245, 250, 255)
@@ -2270,7 +2275,6 @@ FishTail.AnchorPoint = Vector2.new(0.5, 0.5)
 FishTail.BackgroundColor3 = Color3.fromRGB(115, 225, 255)
 FishTail.BorderSizePixel = 0
 FishTail.ZIndex = 25
-FishToggleBtn.Parent = TopStrip
 FishTail.Parent = FishToggleBtn
 Instance.new("UICorner", FishTail).CornerRadius = UDim.new(0, 6)
 
@@ -2327,7 +2331,7 @@ local SearchInput = Instance.new("TextBox")
 SearchInput.Size = UDim2.new(1, -14, 1, 0)
 SearchInput.Position = UDim2.new(0, 8, 0, 0)
 SearchInput.BackgroundTransparency = 1
-SearchInput.PlaceholderText = "🔍 Tìm chức năng Zaka v5.0..."
+SearchInput.PlaceholderText = "🔍 Tìm chức năng Zaka v6.0..."
 SearchInput.PlaceholderColor3 = Color3.fromRGB(155, 175, 205)
 SearchInput.Text = ""
 SearchInput.TextColor3 = Color3.fromRGB(245, 250, 255)
@@ -2410,7 +2414,12 @@ local function SelectTab(newIdx)
     TweenService:Create(curr.stroke, TweenInfo.new(0.16), {Transparency = 0.04}):Play()
 
     TabPages[CurrentTabIdx].Visible = false
-    TabPages[newIdx].Visible = true
+    local nextPage = TabPages[newIdx]
+    nextPage.Visible = true
+    nextPage.Position = UDim2.new(newIdx > CurrentTabIdx and 0.06 or -0.06, 0, 0, 0)
+    TweenService:Create(nextPage, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+        Position = UDim2.new(0, 0, 0, 0)
+    }):Play()
     CurrentTabIdx = newIdx
     SearchInput.Text = ""
 end
@@ -2769,6 +2778,8 @@ for idx, meta in ipairs(TabsMeta) do
                 if n then Settings.CrosshairSize = math.clamp(n, 4, 40) end
             end)
         end)
+        MakeLiquidCard(pg, "Hiệu Ứng Sóng Năng Lượng Thông Minh", true, function(v) Settings.SmartAuraPulse = v end)
+        MakeLiquidCard(pg, "Hiệu Ứng Kính Thở Nhịp Điệu", true, function(v) Settings.GlassBreathing = v end)
         MakeLiquidCard(pg, "Fullbright & Xóa Sương Mù", false, function(v)
             Settings.Fullbright = v
             pcall(function() Lighting.FogEnd = v and 1e6 or OriginalFogEnd end)
@@ -2882,7 +2893,7 @@ for idx, meta in ipairs(TabsMeta) do
             Settings.InstantInteract = v; Settings.AutoCollectItems = v
             if v then
                 pcall(function()
-                    for _, pr in ipairs(Workspace:GetDescendants()) do
+                    for _, pr in ipairs(Workspace:GetChildren()) do
                         if pr:IsA("ProximityPrompt") then pr.HoldDuration = 0 pcall(function() fireproximityprompt(pr) end) end
                     end
                 end)
@@ -2989,7 +3000,7 @@ for idx, meta in ipairs(TabsMeta) do
         MakeLiquidCard(pg, "Test đếm ngược hồi sinh", false, function(v)
             if v then BeginDeathCountdown() end
         end)
-        MakeLiquidCard(pg, "Xoá Giao Diện (Unload UI)", false, function(v)
+        MakeLiquidCard(pg, "Xoá Giao Diện Sạch (Safe Unload)", false, function(v)
             if v then
                 SetSoulMode(false); SetFly(false); SetSpeed(false); SetWallPullTP(false); SetAntiApproachFling(false); SetAirPlatform(false); SetFlingAura(false)
                 pcall(function() ScreenGui:Destroy() end)
@@ -3323,7 +3334,7 @@ task.spawn(function()
                 SetUndergroundHideState(false)
             end
         end)
-        task.wait(0.22)
+        task.wait(0.24)
     end
 end)
 
@@ -3404,10 +3415,10 @@ local function MorphMode(targetMode)
     task.delay(0.14, function()
         if activeSurface == targetMode and IslandShell.Parent then
             if targetMode == "MAIN" then
-                ModeLabel.Text = "ZAKA v5.0 • LIQUID GLASS"
+                ModeLabel.Text = "ZAKA v6.0 • SAFE GLASS"
                 MainPanel.Visible = true
             elseif targetMode == "DOORS" then
-                ModeLabel.Text = "DOORS v5.0 • LIQUID GLASS"
+                ModeLabel.Text = "DOORS v6.0 • SAFE GLASS"
                 DoorsPanel.Visible = true
             end
         end
@@ -3496,8 +3507,8 @@ local function AddLeftRailBtn(shortTitle, modeKey, displayTitle)
     end)
 end
 
-AddLeftRailBtn("Zaka v5", "MAIN", "Menu Chính Zaka v5.0")
-AddLeftRailBtn("DOORS", "DOORS", "Menu DOORS v5.0")
+AddLeftRailBtn("Zaka v6", "MAIN", "Menu Chính Zaka v6.0")
+AddLeftRailBtn("DOORS", "DOORS", "Menu DOORS v6.0")
 
 --==============================================================================--
 --                  THU GỌN / MỞ RỘNG BẰNG HIỆU ỨNG CON CÁ                    --
@@ -3579,10 +3590,11 @@ AlertLayer.MouseButton1Click:Connect(function()
     end
 end)
 
--- Đảm bảo menu mở rõ ngay lập tức và có animation xuất hiện mượt
-EnsureGuiAttached()
-IslandShell.Visible = true
-BodyHost.Visible = true
-ShellScale.Scale = 0.90
-TweenService:Create(ShellScale, T_SPRING, {Scale = 1}):Play()
-ShowSmartBanner("alert", "✦ Zaka v5.0 sẵn sàng • Đã sửa lỗi hiển thị", 2.0, nil, Color3.fromRGB(115, 225, 255))
+task.delay(Settings.SafeMountDelay, function()
+    AttachScreenGuiSafe()
+    IslandShell.Visible = true
+    BodyHost.Visible = true
+    ShellScale.Scale = 0.88
+    TweenService:Create(ShellScale, T_SPRING, {Scale = 1}):Play()
+    ShowSmartBanner("alert", "✦ Zaka v6.0 • Safe Glass sẵn sàng", 2.0, nil, Color3.fromRGB(115, 225, 255))
+end)
