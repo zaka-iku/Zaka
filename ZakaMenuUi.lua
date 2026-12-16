@@ -1,6 +1,5 @@
--- [[ ZAKA GLASS HUB - RESTORED UI + WORKING ASTRAL SOUL + HARDENED SHELL ]] --
+-- [[ ZAKA GLASS HUB - STEALTH REMAKE (ANTI 3S KICK) ]] --
 local Players = game:GetService("Players")
-local CoreGui = game:GetService("CoreGui")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
@@ -9,65 +8,31 @@ local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 local Camera = workspace.CurrentCamera
 
-local GUI_NAME = "ZakaGlassHub"
+local GUI_ID = "ZakaGlassHub"
 
--- // 1. TẦNG ANTI & MOUNT AN TOÀN CHO MENU //
-local function GetSafeParent()
+local function GetGuiRoot()
 	if type(gethui) == "function" then
-		local ok, container = pcall(gethui)
-		if ok and typeof(container) == "Instance" then
-			return container
-		end
-	end
-	local okCore, coreRes = pcall(function()
-		return CoreGui
-	end)
-	if okCore and typeof(coreRes) == "Instance" then
-		local testOk = pcall(function()
-			local f = Instance.new("Folder")
-			f.Name = "_zprobe"
-			f.Parent = coreRes
-			f:Destroy()
-		end)
-		if testOk then
-			return coreRes
+		local ok, target = pcall(gethui)
+		if ok and typeof(target) == "Instance" then
+			return target
 		end
 	end
 	return PlayerGui
 end
 
-local function HardenGui(gui)
+local GuiRoot = GetGuiRoot()
+
+-- Dọn bản cũ gọn gàng
+for _, holder in ipairs({ GuiRoot, PlayerGui }) do
 	pcall(function()
-		gui.Name = GUI_NAME
-		gui.ResetOnSpawn = false
-		gui.IgnoreGuiInset = true
-		gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-		gui.DisplayOrder = 999999
-	end)
-	pcall(function()
-		if type(syn) == "table" and type(syn.protect_gui) == "function" then
-			syn.protect_gui(gui)
-		elseif type(protect_gui) == "function" then
-			protect_gui(gui)
-		elseif type(clonefunction) == "function" then
-			-- giữ môi trường sạch, không lộ biến toàn cục
+		local prev = holder:FindFirstChild(GUI_ID)
+		if prev then
+			prev:Destroy()
 		end
 	end)
 end
 
-local MountParent = GetSafeParent()
-
--- Dọn bản cũ ở mọi nơi có thể mount
-for _, container in ipairs({ MountParent, PlayerGui, CoreGui }) do
-	pcall(function()
-		local old = container:FindFirstChild(GUI_NAME)
-		if old then
-			old:Destroy()
-		end
-	end)
-end
-
--- // 2. TRẠNG THÁI & CẤU HÌNH //
+-- // 1. TRẠNG THÁI //
 local State = {
 	SoulActive = false,
 	SoulSpeed = 48,
@@ -82,100 +47,136 @@ local State = {
 	ActiveTab = "Main",
 }
 
--- // 3. GIAO DIỆN LIQUID GLASS + DYNAMIC ISLAND + CON CÁ //
+-- // 2. ROOT GUI GỌN NHẸ //
 local ScreenGui = Instance.new("ScreenGui")
-HardenGui(ScreenGui)
+ScreenGui.Name = GUI_ID
+ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
-local mountedOk = pcall(function()
-	ScreenGui.Parent = MountParent
-end)
-if not mountedOk then
+if type(syn) == "table" and type(syn.protect_gui) == "function" then
+	pcall(syn.protect_gui, ScreenGui)
+elseif type(protect_gui) == "function" then
+	pcall(protect_gui, ScreenGui)
+end
+
+if not pcall(function()
+	ScreenGui.Parent = GuiRoot
+end) then
 	ScreenGui.Parent = PlayerGui
 end
 
+-- Kéo thả mượt bằng InputBegan/InputChanged thay cho Draggable cũ
+local function EnableSmoothDrag(frame, handle)
+	handle = handle or frame
+	local dragging = false
+	local dragInput = nil
+	local dragStart = nil
+	local startPos = nil
+
+	handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = frame.Position
+			dragInput = input
+
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	handle.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and input == dragInput and dragStart and startPos then
+			local delta = input.Position - dragStart
+			frame.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
+
+-- // 3. KHUNG LIQUID GLASS + DYNAMIC ISLAND + CON CÁ //
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 620, 0, 390)
-MainFrame.Position = UDim2.new(0.5, -310, 0.5, -195)
+MainFrame.Size = UDim2.new(0, 600, 0, 370)
+MainFrame.Position = UDim2.new(0.5, -300, 0.5, -185)
 MainFrame.BackgroundColor3 = Color3.fromRGB(16, 21, 32)
-MainFrame.BackgroundTransparency = 0.2
+MainFrame.BackgroundTransparency = 0.22
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
-MainFrame.Draggable = true
 MainFrame.Parent = ScreenGui
-
 Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 22)
 
 local MainStroke = Instance.new("UIStroke")
-MainStroke.Thickness = 1.5
-MainStroke.Transparency = 0.25
-MainStroke.Color = Color3.fromRGB(130, 215, 255)
+MainStroke.Thickness = 1.3
+MainStroke.Transparency = 0.35
+MainStroke.Color = Color3.fromRGB(125, 210, 255)
 MainStroke.Parent = MainFrame
 
-local GlassGrad = Instance.new("UIGradient")
-GlassGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(135, 215, 255)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(175, 130, 255)),
-})
-GlassGrad.Rotation = 35
-GlassGrad.Parent = MainStroke
-
--- Dynamic Island Top Bar
 local IslandBar = Instance.new("Frame")
 IslandBar.Name = "DynamicIsland"
-IslandBar.Size = UDim2.new(0, 360, 0, 38)
-IslandBar.Position = UDim2.new(0.5, -180, 0, 10)
-IslandBar.BackgroundColor3 = Color3.fromRGB(9, 12, 19)
-IslandBar.BackgroundTransparency = 0.12
+IslandBar.Size = UDim2.new(0, 350, 0, 36)
+IslandBar.Position = UDim2.new(0.5, -175, 0, 10)
+IslandBar.BackgroundColor3 = Color3.fromRGB(10, 13, 20)
+IslandBar.BackgroundTransparency = 0.15
 IslandBar.BorderSizePixel = 0
+IslandBar.Active = true
 IslandBar.Parent = MainFrame
 Instance.new("UICorner", IslandBar).CornerRadius = UDim.new(1, 0)
 
-local IslandStroke = Instance.new("UIStroke")
-IslandStroke.Thickness = 1.2
-IslandStroke.Transparency = 0.35
-IslandStroke.Color = Color3.fromRGB(95, 195, 255)
-IslandStroke.Parent = IslandBar
+EnableSmoothDrag(MainFrame, IslandBar)
 
 local StatusDot = Instance.new("Frame")
-StatusDot.Size = UDim2.new(0, 10, 0, 10)
-StatusDot.Position = UDim2.new(0, 14, 0.5, -5)
+StatusDot.Size = UDim2.new(0, 9, 0, 9)
+StatusDot.Position = UDim2.new(0, 14, 0.5, -4.5)
 StatusDot.BackgroundColor3 = Color3.fromRGB(45, 235, 145)
 StatusDot.BorderSizePixel = 0
 StatusDot.Parent = IslandBar
 Instance.new("UICorner", StatusDot).CornerRadius = UDim.new(1, 0)
 
 local IslandTitle = Instance.new("TextLabel")
-IslandTitle.Size = UDim2.new(1, -90, 1, 0)
-IslandTitle.Position = UDim2.new(0, 32, 0, 0)
+IslandTitle.Size = UDim2.new(1, -88, 1, 0)
+IslandTitle.Position = UDim2.new(0, 30, 0, 0)
 IslandTitle.BackgroundTransparency = 1
 IslandTitle.Font = Enum.Font.GothamBold
-IslandTitle.TextSize = 13
+IslandTitle.TextSize = 12
 IslandTitle.TextXAlignment = Enum.TextXAlignment.Left
-IslandTitle.TextColor3 = Color3.fromRGB(242, 249, 255)
-IslandTitle.Text = "ZAKA HUB  •  Liquid Glass Ready"
+IslandTitle.TextColor3 = Color3.fromRGB(240, 248, 255)
+IslandTitle.Text = "ZAKA HUB  •  Stealth Ready"
 IslandTitle.Parent = IslandBar
 
 local MinimizeBtn = Instance.new("TextButton")
-MinimizeBtn.Size = UDim2.new(0, 26, 0, 26)
-MinimizeBtn.Position = UDim2.new(1, -62, 0.5, -13)
+MinimizeBtn.Size = UDim2.new(0, 24, 0, 24)
+MinimizeBtn.Position = UDim2.new(1, -54, 0.5, -12)
 MinimizeBtn.BackgroundColor3 = Color3.fromRGB(32, 41, 58)
 MinimizeBtn.BackgroundTransparency = 0.2
 MinimizeBtn.Font = Enum.Font.GothamBold
-MinimizeBtn.TextSize = 14
+MinimizeBtn.TextSize = 13
 MinimizeBtn.TextColor3 = Color3.fromRGB(225, 242, 255)
 MinimizeBtn.Text = "—"
 MinimizeBtn.Parent = IslandBar
 Instance.new("UICorner", MinimizeBtn).CornerRadius = UDim.new(1, 0)
 
 local CloseBtn = Instance.new("TextButton")
-CloseBtn.Size = UDim2.new(0, 26, 0, 26)
-CloseBtn.Position = UDim2.new(1, -32, 0.5, -13)
+CloseBtn.Size = UDim2.new(0, 24, 0, 24)
+CloseBtn.Position = UDim2.new(1, -26, 0.5, -12)
 CloseBtn.BackgroundColor3 = Color3.fromRGB(220, 65, 85)
-CloseBtn.BackgroundTransparency = 0.18
+CloseBtn.BackgroundTransparency = 0.2
 CloseBtn.Font = Enum.Font.GothamBold
-CloseBtn.TextSize = 13
+CloseBtn.TextSize = 12
 CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 CloseBtn.Text = "✕"
 CloseBtn.Parent = IslandBar
@@ -187,81 +188,75 @@ local function NotifyIsland(msg, color)
 		if color then
 			StatusDot.BackgroundColor3 = color
 		end
-		TweenService:Create(IslandBar, TweenInfo.new(0.2), {
-			Size = UDim2.new(0, 415, 0, 42),
-			Position = UDim2.new(0.5, -207.5, 0, 8),
+		TweenService:Create(IslandBar, TweenInfo.new(0.18), {
+			Size = UDim2.new(0, 390, 0, 40),
+			Position = UDim2.new(0.5, -195, 0, 8),
 		}):Play()
-		task.delay(2.2, function()
+		task.delay(2, function()
 			if IslandBar and IslandBar.Parent then
-				TweenService:Create(IslandBar, TweenInfo.new(0.24), {
-					Size = UDim2.new(0, 360, 0, 38),
-					Position = UDim2.new(0.5, -180, 0, 10),
+				TweenService:Create(IslandBar, TweenInfo.new(0.22), {
+					Size = UDim2.new(0, 350, 0, 36),
+					Position = UDim2.new(0.5, -175, 0, 10),
 				}):Play()
 			end
 		end)
 	end)
 end
 
--- Con cá thu gọn (Mini Fish Dock)
+-- Con cá thu gọn
 local FishDock = Instance.new("Frame")
 FishDock.Name = "ZakaFishDock"
-FishDock.Size = UDim2.new(0, 128, 0, 48)
+FishDock.Size = UDim2.new(0, 124, 0, 44)
 FishDock.Position = UDim2.new(0.05, 0, 0.18, 0)
 FishDock.BackgroundColor3 = Color3.fromRGB(15, 25, 42)
-FishDock.BackgroundTransparency = 0.16
+FishDock.BackgroundTransparency = 0.18
 FishDock.Visible = false
 FishDock.Active = true
-FishDock.Draggable = true
 FishDock.Parent = ScreenGui
 Instance.new("UICorner", FishDock).CornerRadius = UDim.new(1, 0)
-
-local FishStroke = Instance.new("UIStroke")
-FishStroke.Color = Color3.fromRGB(80, 215, 255)
-FishStroke.Thickness = 1.4
-FishStroke.Parent = FishDock
+EnableSmoothDrag(FishDock)
 
 local FishButton = Instance.new("TextButton")
 FishButton.Size = UDim2.new(1, 0, 1, 0)
 FishButton.BackgroundTransparency = 1
 FishButton.Font = Enum.Font.GothamBold
-FishButton.TextSize = 13
+FishButton.TextSize = 12
 FishButton.TextColor3 = Color3.fromRGB(225, 248, 255)
 FishButton.Text = "><(((º>  ZAKA"
 FishButton.Parent = FishDock
 
--- Nút nổi nhanh để Nhập Hồn khi đang xuất hồn (hỗ trợ cả thu nhỏ / mobile)
+-- Nút nổi nhanh Nhập Hồn
 local QuickSoulBtn = Instance.new("TextButton")
 QuickSoulBtn.Name = "QuickSoulReturn"
-QuickSoulBtn.Size = UDim2.new(0, 152, 0, 38)
-QuickSoulBtn.Position = UDim2.new(0.5, -76, 0.84, 0)
+QuickSoulBtn.Size = UDim2.new(0, 148, 0, 36)
+QuickSoulBtn.Position = UDim2.new(0.5, -74, 0.84, 0)
 QuickSoulBtn.BackgroundColor3 = Color3.fromRGB(25, 130, 210)
-QuickSoulBtn.BackgroundTransparency = 0.15
+QuickSoulBtn.BackgroundTransparency = 0.16
 QuickSoulBtn.Font = Enum.Font.GothamBold
 QuickSoulBtn.TextSize = 12
 QuickSoulBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 QuickSoulBtn.Text = "✦ NHẬP HỒN NGAY"
 QuickSoulBtn.Visible = false
 QuickSoulBtn.Active = true
-QuickSoulBtn.Draggable = true
 QuickSoulBtn.Parent = ScreenGui
 Instance.new("UICorner", QuickSoulBtn).CornerRadius = UDim.new(1, 0)
-Instance.new("UIStroke", QuickSoulBtn).Color = Color3.fromRGB(150, 225, 255)
+EnableSmoothDrag(QuickSoulBtn)
 
 -- Sidebar & Content Panel
 local BodyHolder = Instance.new("Frame")
 BodyHolder.Name = "BodyHolder"
-BodyHolder.Size = UDim2.new(1, -24, 1, -62)
-BodyHolder.Position = UDim2.new(0, 12, 0, 54)
+BodyHolder.Size = UDim2.new(1, -24, 1, -60)
+BodyHolder.Position = UDim2.new(0, 12, 0, 52)
 BodyHolder.BackgroundTransparency = 1
 BodyHolder.Parent = MainFrame
 
 local Sidebar = Instance.new("ScrollingFrame")
 Sidebar.Name = "Sidebar"
-Sidebar.Size = UDim2.new(0, 152, 1, 0)
+Sidebar.Size = UDim2.new(0, 146, 1, 0)
 Sidebar.BackgroundColor3 = Color3.fromRGB(13, 18, 28)
-Sidebar.BackgroundTransparency = 0.32
+Sidebar.BackgroundTransparency = 0.34
 Sidebar.BorderSizePixel = 0
-Sidebar.ScrollBarThickness = 3
+Sidebar.ScrollBarThickness = 2
 Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
 Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
 Sidebar.Parent = BodyHolder
@@ -281,12 +276,12 @@ SidePad.Parent = Sidebar
 
 local ContentPanel = Instance.new("ScrollingFrame")
 ContentPanel.Name = "ContentPanel"
-ContentPanel.Size = UDim2.new(1, -164, 1, 0)
-ContentPanel.Position = UDim2.new(0, 164, 0, 0)
+ContentPanel.Size = UDim2.new(1, -156, 1, 0)
+ContentPanel.Position = UDim2.new(0, 156, 0, 0)
 ContentPanel.BackgroundColor3 = Color3.fromRGB(14, 20, 32)
-ContentPanel.BackgroundTransparency = 0.32
+ContentPanel.BackgroundTransparency = 0.34
 ContentPanel.BorderSizePixel = 0
-ContentPanel.ScrollBarThickness = 4
+ContentPanel.ScrollBarThickness = 3
 ContentPanel.CanvasSize = UDim2.new(0, 0, 0, 0)
 ContentPanel.AutomaticCanvasSize = Enum.AutomaticSize.Y
 ContentPanel.Parent = BodyHolder
@@ -304,7 +299,7 @@ ContentPad.PaddingRight = UDim.new(0, 10)
 ContentPad.PaddingBottom = UDim.new(0, 12)
 ContentPad.Parent = ContentPanel
 
--- // 4. LOGIC XUẤT HỒN / NHẬP HỒN (CHẠY ĐƯỢC & DI CHUYỂN ĐƯỢC) //
+-- // 4. XUẤT HỒN / NHẬP HỒN //
 local function CleanupSoulObjects()
 	if State.RenderConn then
 		State.RenderConn:Disconnect()
@@ -352,7 +347,6 @@ local function XuatHon()
 	State.SoulActive = true
 	State.SavedRootCF = hrp.CFrame
 
-	-- Giữ thân xác tại chỗ bằng BodyPosition + BodyGyro (không làm hỏng Humanoid state)
 	local bPos = Instance.new("BodyPosition")
 	bPos.MaxForce = Vector3.new(1e5, 1e5, 1e5)
 	bPos.P = 1.5e4
@@ -368,7 +362,6 @@ local function XuatHon()
 	bGyro.Parent = hrp
 	State.BodyLockGyro = bGyro
 
-	-- Tạo khối linh hồn di chuyển bằng vật lý mượt (hỗ trợ cả WASD lẫn joystick mobile)
 	local soul = Instance.new("Part")
 	soul.Size = Vector3.new(2, 2, 2)
 	soul.Shape = Enum.PartType.Ball
@@ -412,14 +405,12 @@ local function XuatHon()
 		local camCF = Camera.CFrame
 		local dir = Vector3.zero
 
-		-- Hỗ trợ joystick / MoveDirection trên cả PC & Mobile
 		local currentHum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
 		if currentHum and currentHum.MoveDirection.Magnitude > 0.05 then
 			local md = currentHum.MoveDirection
 			dir += Vector3.new(md.X, 0, md.Z)
 		end
 
-		-- Hỗ trợ phím WASD / Space / LeftControl trên bàn phím
 		if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir += camCF.LookVector end
 		if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir -= camCF.LookVector end
 		if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir -= camCF.RightVector end
@@ -471,7 +462,7 @@ QuickSoulBtn.MouseButton1Click:Connect(function()
 	NhapHon(State.ReturnBodyToSoul)
 end)
 
--- // 5. TẠO GIAO DIỆN TAB GIỐNG MENU CŨ //
+-- // 5. TẠO TAB & NÚT //
 local function ClearContent()
 	for _, child in ipairs(ContentPanel:GetChildren()) do
 		if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
@@ -524,7 +515,7 @@ local function BuildTab(tabName)
 		AddButton("✦ Nhập Hồn (Kéo xác tới vị trí hồn)", 4, function()
 			NhapHon(true)
 		end)
-		AddButton("Chế độ nút Nhập Hồn nhanh: " .. (State.ReturnBodyToSoul and "Kéo xác tới hồn" or "Về xác gốc"), 5, function(btn)
+		AddButton("Chế độ nút Nhập Hồn nhanh: " .. (State.ReturnBodyToSoul and "Kéo xác tới hồn" or "Về xác gốc"), 5, function()
 			State.ReturnBodyToSoul = not State.ReturnBodyToSoul
 			BuildTab("Main")
 		end)
@@ -540,7 +531,7 @@ local function BuildTab(tabName)
 		end)
 
 	elseif tabName == "GlassUI" then
-		AddSection("LIQUID GLASS & ANTI SHELL", 1)
+		AddSection("LIQUID GLASS THEME", 1)
 		AddButton("Theme: Ocean Cyan", 2, function()
 			MainStroke.Color = Color3.fromRGB(0, 190, 255)
 			NotifyIsland("Theme: Ocean Cyan", Color3.fromRGB(0, 190, 255))
@@ -590,7 +581,6 @@ for i, tName in ipairs(Tabs) do
 	end)
 end
 
--- // 6. NÚT THU GỌN / MỞ LẠI / ĐÓNG //
 MinimizeBtn.MouseButton1Click:Connect(function()
 	MainFrame.Visible = false
 	FishDock.Visible = true
@@ -614,4 +604,4 @@ LocalPlayer.CharacterAdded:Connect(function()
 end)
 
 BuildTab("Main")
-NotifyIsland("ZAKA HUB Ready • Xuất/Nhập Hồn", Color3.fromRGB(45, 235, 145))
+NotifyIsland("ZAKA HUB Stealth Ready", Color3.fromRGB(45, 235, 145))
