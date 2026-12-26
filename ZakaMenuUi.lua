@@ -1,4 +1,4 @@
--- [[ ZAKA BLOX FRUITS - COMPACT CHEST & FIST GUARD MENU ]] --
+-- [[ ZAKA BF - CHEST & KEY TRACKER UPGRADE ]] --
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -6,74 +6,73 @@ local UserInputService = game:GetService("UserInputService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local Camera = workspace.CurrentCamera
 
-local GUI_NAME = "ZakaBF_Compact"
+local GUI_NAME = "ZakaBF_Upgrade"
 local old = PlayerGui:FindFirstChild(GUI_NAME)
 if old then
 	old:Destroy()
 end
 
--- // 1. CONFIG & STATE //
+-- // 1. STATE & CONFIG //
 local Config = {
-	AutoChest = false,
+	AutoChest = true,           -- Mặc định tự nhặt kể cả khi chưa thấy key
+	IgnoreKeyLock = true,       -- Bật = vẫn nhặt rương dù có key trong server
+	AutoCafeOnKey = false,      -- Tắt mặc định để không bị kẹt Cafe oan
+	NoClip = true,
 	ChestESP = false,
-	FlySpeed = 140,
-	CafeSafePos = Vector3.new(-384, 73, 298), -- Khu Cafe Sea 2 (chỉnh lại nếu ở Sea khác)
-	KeyCycleSec = 14400, -- Ước lượng chu kỳ hiển thị (4h) nếu chưa có mốc thực
+	HolderESP = false,
+	SpectateHolder = false,     -- Rình tầm ngắm người đang cầm key
+	FlySpeed = 115,
+	CafeSafePos = Vector3.new(-384, 73, 298),
+	KeyCycleSec = 14400,
 	SessionStart = os.clock(),
-	SafeLocked = false,
 	Flying = false,
-	ServerKeyStatus = "Đang quét...",
+	LastHolder = nil,
+	HolderStatus = "Không xác nhận được (client giới hạn)",
 }
 
-local KEY_KEYWORDS = {
-	"fist of darkness",
-	"darkness",
-	"god's chalice",
-	"chalice",
-	"key",
-}
+local ActiveTween = nil
+local ChestESPFolder = Instance.new("Folder")
+ChestESPFolder.Name = "ZakaChestESP"
 
--- // 2. COMPACT LIQUID GLASS UI + TOGGLE //
+local HolderHighlight = Instance.new("Highlight")
+HolderHighlight.Name = "ZakaHolderHL"
+HolderHighlight.FillColor = Color3.fromRGB(255, 75, 110)
+HolderHighlight.OutlineColor = Color3.fromRGB(255, 220, 90)
+HolderHighlight.FillTransparency = 0.45
+HolderHighlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+
+-- // 2. UI GỌN (PC + MOBILE) //
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = GUI_NAME
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = PlayerGui
+ChestESPFolder.Parent = ScreenGui
 
 local ToggleBtn = Instance.new("TextButton")
-ToggleBtn.Size = UDim2.new(0, 118, 0, 36)
+ToggleBtn.Size = UDim2.new(0, 124, 0, 36)
 ToggleBtn.Position = UDim2.new(0.04, 0, 0.16, 0)
 ToggleBtn.BackgroundColor3 = Color3.fromRGB(16, 24, 38)
 ToggleBtn.BackgroundTransparency = 0.15
 ToggleBtn.Font = Enum.Font.GothamBold
 ToggleBtn.TextSize = 12
 ToggleBtn.TextColor3 = Color3.fromRGB(225, 248, 255)
-ToggleBtn.Text = "ZAKA BF • MENU"
+ToggleBtn.Text = "ZAKA BF • V2"
 ToggleBtn.Parent = ScreenGui
 Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(1, 0)
 
-local ToggleStroke = Instance.new("UIStroke")
-ToggleStroke.Color = Color3.fromRGB(80, 210, 255)
-ToggleStroke.Thickness = 1.2
-ToggleStroke.Parent = ToggleBtn
-
 local Panel = Instance.new("Frame")
-Panel.Size = UDim2.new(0, 285, 0, 255)
-Panel.Position = UDim2.new(0.5, -142.5, 0.5, -127.5)
+Panel.Size = UDim2.new(0, 310, 0, 368)
+Panel.Position = UDim2.new(0.5, -155, 0.5, -184)
 Panel.BackgroundColor3 = Color3.fromRGB(14, 19, 30)
-Panel.BackgroundTransparency = 0.18
+Panel.BackgroundTransparency = 0.16
 Panel.BorderSizePixel = 0
 Panel.Parent = ScreenGui
 Instance.new("UICorner", Panel).CornerRadius = UDim.new(0, 18)
+Instance.new("UIStroke", Panel).Color = Color3.fromRGB(120, 205, 255)
 
-local PanelStroke = Instance.new("UIStroke")
-PanelStroke.Color = Color3.fromRGB(120, 205, 255)
-PanelStroke.Transparency = 0.35
-PanelStroke.Thickness = 1.2
-PanelStroke.Parent = Panel
-
--- Kéo thả gọn (PC + Mobile)
 do
 	local dragging, dragInput, dragStart, startPos
 	local function bindDrag(obj)
@@ -101,12 +100,7 @@ do
 	UserInputService.InputChanged:Connect(function(input)
 		if dragging and input == dragInput and dragStart and startPos then
 			local delta = input.Position - dragStart
-			Panel.Position = UDim2.new(
-				startPos.X.Scale,
-				startPos.X.Offset + delta.X,
-				startPos.Y.Scale,
-				startPos.Y.Offset + delta.Y
-			)
+			Panel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
 		end
 	end)
 end
@@ -119,7 +113,7 @@ Title.Font = Enum.Font.GothamBold
 Title.TextSize = 13
 Title.TextXAlignment = Enum.TextXAlignment.Left
 Title.TextColor3 = Color3.fromRGB(238, 248, 255)
-Title.Text = "ZAKA CHEST & KEY GUARD"
+Title.Text = "ZAKA CHEST & KEY RADAR"
 Title.Parent = Panel
 
 local HideBtn = Instance.new("TextButton")
@@ -134,7 +128,7 @@ HideBtn.Parent = Panel
 Instance.new("UICorner", HideBtn).CornerRadius = UDim.new(1, 0)
 
 local StatusBox = Instance.new("TextLabel")
-StatusBox.Size = UDim2.new(1, -20, 0, 52)
+StatusBox.Size = UDim2.new(1, -20, 0, 68)
 StatusBox.Position = UDim2.new(0, 10, 0, 38)
 StatusBox.BackgroundColor3 = Color3.fromRGB(9, 13, 22)
 StatusBox.BackgroundTransparency = 0.25
@@ -142,22 +136,21 @@ StatusBox.Font = Enum.Font.GothamSemibold
 StatusBox.TextSize = 11
 StatusBox.TextWrapped = true
 StatusBox.TextXAlignment = Enum.TextXAlignment.Left
-StatusBox.TextYAlignment = Enum.TextYAlignment.Center
 StatusBox.TextColor3 = Color3.fromRGB(165, 235, 255)
-StatusBox.Text = "Key Server: Đang kiểm tra...\nTimer: 00:00:00"
+StatusBox.Text = "Đang khởi tạo..."
 StatusBox.Parent = Panel
 Instance.new("UICorner", StatusBox).CornerRadius = UDim.new(0, 10)
 
-local function MakeToggle(text, yPos, callback)
-	local active = false
+local function MakeToggle(text, defaultState, yPos, callback)
+	local active = defaultState
 	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, -20, 0, 34)
+	btn.Size = UDim2.new(1, -20, 0, 32)
 	btn.Position = UDim2.new(0, 10, 0, yPos)
-	btn.BackgroundColor3 = Color3.fromRGB(26, 34, 50)
+	btn.BackgroundColor3 = active and Color3.fromRGB(24, 120, 195) or Color3.fromRGB(26, 34, 50)
 	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 12
+	btn.TextSize = 11.5
 	btn.TextColor3 = Color3.fromRGB(235, 246, 255)
-	btn.Text = "[OFF] " .. text
+	btn.Text = (active and "[ON]  " or "[OFF] ") .. text
 	btn.Parent = Panel
 	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
 
@@ -172,11 +165,11 @@ end
 
 local function MakeAction(text, yPos, callback)
 	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, -20, 0, 32)
+	btn.Size = UDim2.new(1, -20, 0, 30)
 	btn.Position = UDim2.new(0, 10, 0, yPos)
 	btn.BackgroundColor3 = Color3.fromRGB(36, 48, 72)
 	btn.Font = Enum.Font.GothamSemibold
-	btn.TextSize = 12
+	btn.TextSize = 11.5
 	btn.TextColor3 = Color3.fromRGB(240, 248, 255)
 	btn.Text = text
 	btn.Parent = Panel
@@ -184,137 +177,114 @@ local function MakeAction(text, yPos, callback)
 	btn.MouseButton1Click:Connect(callback)
 end
 
--- // 3. CORE HELPERS (NO-SNAP FLY, KEY SCAN, CAFE SAFE) //
+-- // 3. CORE LOGIC //
 local function GetHRP()
 	local char = LocalPlayer.Character
 	return char and char:FindFirstChild("HumanoidRootPart"), char and char:FindFirstChildOfClass("Humanoid")
 end
 
-local function SetNoClip(char, enabled)
+local function ApplyNoClip(char, enabled)
 	if not char then return end
-	for _, p in ipairs(char:GetDescendants()) do
-		if p:IsA("BasePart") then
-			p.CanCollide = not enabled
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") then
+			part.CanCollide = not enabled
 		end
 	end
 end
 
-local ActiveTween
+local function ClearCafeAnchor()
+	local hrp = GetHRP()
+	local hold = hrp and hrp:FindFirstChild("ZakaSafeHold")
+	if hold then hold:Destroy() end
+end
+
 local function FlyToPos(targetPos, speed)
 	local hrp, hum = GetHRP()
 	if not hrp or not hum or hum.Health <= 0 then return false end
-
-	if ActiveTween then
-		ActiveTween:Cancel()
-		ActiveTween = nil
-	end
+	if ActiveTween then ActiveTween:Cancel() ActiveTween = nil end
 
 	Config.Flying = true
 	local char = LocalPlayer.Character
-	SetNoClip(char, true)
+	ApplyNoClip(char, true)
 
 	local dist = (hrp.Position - targetPos).Magnitude
-	local duration = math.clamp(dist / math.max(speed, 40), 0.15, 18)
-
-	-- Giữ vận tốc bằng BodyVelocity nhẹ để hạn chế server kéo ngược khi chạm vật cản
-	local bv = Instance.new("BodyVelocity")
-	bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
-	bv.Velocity = Vector3.zero
-	bv.Parent = hrp
+	local duration = math.clamp(dist / math.max(speed, 50), 0.12, 16)
 
 	local tween = TweenService:Create(
 		hrp,
 		TweenInfo.new(duration, Enum.EasingStyle.Linear),
-		{ CFrame = CFrame.new(targetPos + Vector3.new(0, 2.5, 0)) }
+		{ CFrame = CFrame.new(targetPos + Vector3.new(0, 3, 0)) }
 	)
 	ActiveTween = tween
 
 	local done = false
-	tween.Completed:Connect(function()
-		done = true
-	end)
+	tween.Completed:Connect(function() done = true end)
 	tween:Play()
 
 	local t0 = os.clock()
-	while not done and Config.Flying and (os.clock() - t0) < duration + 1 do
-		if Config.SafeLocked then
+	while not done and Config.Flying and (os.clock() - t0) < duration + 0.8 do
+		if Config.AutoCafeOnKey and not Config.IgnoreKeyLock and Config.LastHolder then
 			tween:Cancel()
 			break
 		end
 		RunService.Heartbeat:Wait()
 	end
 
-	pcall(function() bv:Destroy() end)
-	SetNoClip(char, false)
 	Config.Flying = false
-	return not Config.SafeLocked
+	ApplyNoClip(char, Config.NoClip)
+	return true
 end
 
-local function IsKeyName(name)
+-- Bộ lọc chặt hơn: tránh bắt nhầm mọi đồ có chữ "key"
+local function IsFistOfDarkness(name)
 	local lower = string.lower(name or "")
-	for _, kw in ipairs(KEY_KEYWORDS) do
-		if string.find(lower, kw, 1, true) then
-			return true
-		end
-	end
-	return false
+	return string.find(lower, "fist of darkness", 1, true) ~= nil
+		or string.find(lower, "darkness", 1, true) ~= nil
 end
 
-local function ScanServerKey()
-	-- Quét túi đồ & nhân vật người chơi trong server
+local function DetectKeyHolder()
 	for _, plr in ipairs(Players:GetPlayers()) do
-		local bp = plr:FindFirstChild("Backpack")
-		if bp then
-			for _, item in ipairs(bp:GetChildren()) do
-				if IsKeyName(item.Name) then
-					return "CÓ KEY (" .. plr.Name .. " giữ)"
-				end
-			end
-		end
-		if plr.Character then
-			for _, item in ipairs(plr.Character:GetChildren()) do
-				if (item:IsA("Tool") or item:IsA("BasePart")) and IsKeyName(item.Name) then
-					return "CÓ KEY (" .. plr.Name .. " cầm)"
+		if plr ~= LocalPlayer and plr.Character then
+			for _, obj in ipairs(plr.Character:GetChildren()) do
+				if obj:IsA("Tool") and IsFistOfDarkness(obj.Name) then
+					return plr
 				end
 			end
 		end
 	end
-
-	-- Quét vật thể rớt trong workspace
-	for _, obj in ipairs(workspace:GetChildren()) do
-		if (obj:IsA("Tool") or obj:IsA("BasePart")) and IsKeyName(obj.Name) then
-			return "CÓ KEY (Rớt trên map)"
-		end
-	end
-
-	return "Chưa thấy key trong server"
+	return nil
 end
 
-local function HoldSafeAtCafe()
-	Config.SafeLocked = true
-	Config.AutoChest = false
+local function UpdateHolderVisuals(holder)
+	if Config.HolderESP and holder and holder.Character then
+		HolderHighlight.Adornee = holder.Character
+		HolderHighlight.Parent = ScreenGui
+	else
+		HolderHighlight.Parent = nil
+	end
 
-	local hrp = GetHRP()
-	if hrp then
-		FlyToPos(Config.CafeSafePos, Config.FlySpeed * 1.25)
-		local anchor = hrp:FindFirstChild("ZakaSafeHold") or Instance.new("BodyPosition")
-		anchor.Name = "ZakaSafeHold"
-		anchor.MaxForce = Vector3.new(1e6, 1e6, 1e6)
-		anchor.P = 2e4
-		anchor.D = 1500
-		anchor.Position = Config.CafeSafePos
-		anchor.Parent = hrp
+	local myHum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+	if Config.SpectateHolder and holder and holder.Character then
+		local hHum = holder.Character:FindFirstChildOfClass("Humanoid")
+		if hHum then
+			Camera.CameraSubject = hHum
+			return
+		end
+	end
+	if myHum then
+		Camera.CameraSubject = myHum
 	end
 end
 
 local function FindNearestChest()
 	local hrp = GetHRP()
 	if not hrp then return nil end
-
 	local best, bestDist = nil, math.huge
+
 	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj:IsA("BasePart") and string.find(string.lower(obj.Name), "chest") then
-			if obj.Transparency < 1 then
+		if obj:IsA("BasePart") then
+			local n = string.lower(obj.Name)
+			if (n == "chest1" or n == "chest2" or n == "chest3" or string.find(n, "chest", 1, true)) and obj.Transparency < 1 then
 				local d = (obj.Position - hrp.Position).Magnitude
 				if d < bestDist then
 					bestDist = d
@@ -326,30 +296,19 @@ local function FindNearestChest()
 	return best
 end
 
--- // 4. CHEST ESP //
-local ESPFolder = Instance.new("Folder")
-ESPFolder.Name = "ZakaChestESP"
-ESPFolder.Parent = ScreenGui
-
-local function ClearESP()
-	for _, v in ipairs(ESPFolder:GetChildren()) do
-		v:Destroy()
-	end
-end
-
-local function RefreshESP()
-	ClearESP()
+local function RefreshChestESP()
+	for _, v in ipairs(ChestESPFolder:GetChildren()) do v:Destroy() end
 	if not Config.ChestESP then return end
 	local hrp = GetHRP()
 	if not hrp then return end
 
 	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj:IsA("BasePart") and string.find(string.lower(obj.Name), "chest") and obj.Transparency < 1 then
+		if obj:IsA("BasePart") and string.find(string.lower(obj.Name), "chest", 1, true) and obj.Transparency < 1 then
 			local bb = Instance.new("BillboardGui")
 			bb.Adornee = obj
-			bb.Size = UDim2.new(0, 110, 0, 26)
+			bb.Size = UDim2.new(0, 108, 0, 24)
 			bb.AlwaysOnTop = true
-			bb.Parent = ESPFolder
+			bb.Parent = ChestESPFolder
 
 			local lbl = Instance.new("TextLabel")
 			lbl.Size = UDim2.new(1, 0, 1, 0)
@@ -357,66 +316,79 @@ local function RefreshESP()
 			lbl.Font = Enum.Font.GothamBold
 			lbl.TextSize = 11
 			lbl.TextColor3 = Color3.fromRGB(255, 225, 90)
-			local dist = math.floor((obj.Position - hrp.Position).Magnitude)
-			lbl.Text = "Chest [" .. dist .. "m]"
+			lbl.Text = "Chest [" .. math.floor((obj.Position - hrp.Position).Magnitude) .. "m]"
 			lbl.Parent = bb
 		end
 	end
 end
 
--- // 5. CONTROLS //
-MakeToggle("Auto nhặt rương (Bay mượt)", 98, function(v)
-	Config.SafeLocked = false
-	local hrp = GetHRP()
-	local hold = hrp and hrp:FindFirstChild("ZakaSafeHold")
-	if hold then hold:Destroy() end
-	Config.AutoChest = v
+-- // 4. TOGGLES & ACTIONS //
+MakeToggle("Auto nhặt rương (kể cả chưa có key)", Config.AutoChest, 114, function(v) Config.AutoChest = v end)
+MakeToggle("Bỏ qua khóa key khi nhặt rương", Config.IgnoreKeyLock, 150, function(v) Config.IgnoreKeyLock = v end)
+MakeToggle("Tự chạy Cafe khi thấy cầm Key", Config.AutoCafeOnKey, 186, function(v)
+	Config.AutoCafeOnKey = v
+	if not v then ClearCafeAnchor() end
 end)
-
-MakeToggle("Định vị rương (ESP)", 138, function(v)
+MakeToggle("NoClip (xuyên vật cản)", Config.NoClip, 222, function(v)
+	Config.NoClip = v
+	ApplyNoClip(LocalPlayer.Character, v)
+end)
+MakeToggle("Định vị rương (ESP)", Config.ChestESP, 258, function(v)
 	Config.ChestESP = v
-	RefreshESP()
+	RefreshChestESP()
+end)
+MakeToggle("Rình tầm ngắm người cầm Key", Config.SpectateHolder, 294, function(v)
+	Config.SpectateHolder = v
+	Config.HolderESP = v
+	UpdateHolderVisuals(Config.LastHolder)
 end)
 
-MakeAction("Bay về Khu Cafe & Đứng im", 178, function()
-	HoldSafeAtCafe()
-end)
-
-MakeAction("Mở khóa đứng im Cafe", 214, function()
-	Config.SafeLocked = false
-	local hrp = GetHRP()
-	local hold = hrp and hrp:FindFirstChild("ZakaSafeHold")
-	if hold then hold:Destroy() end
+MakeAction("Bay về Cafe thủ công / Mở khóa đứng im", 332, function()
+	ClearCafeAnchor()
+	FlyToPos(Config.CafeSafePos, Config.FlySpeed * 1.2)
 end)
 
 HideBtn.MouseButton1Click:Connect(function()
 	Panel.Visible = false
 end)
-
 ToggleBtn.MouseButton1Click:Connect(function()
 	Panel.Visible = not Panel.Visible
 end)
 
--- // 6. LOOPS //
+-- // 5. LOOPS //
+RunService.Stepped:Connect(function()
+	if Config.NoClip then
+		ApplyNoClip(LocalPlayer.Character, true)
+	end
+end)
+
 task.spawn(function()
 	while ScreenGui.Parent do
-		Config.ServerKeyStatus = ScanServerKey()
-		if string.find(Config.ServerKeyStatus, "CÓ KEY", 1, true) and not Config.SafeLocked then
-			HoldSafeAtCafe()
+		local holder = DetectKeyHolder()
+		Config.LastHolder = holder
+		UpdateHolderVisuals(holder)
+
+		if holder then
+			Config.HolderStatus = holder.Name .. " (đang cầm trên tay)"
+			if Config.AutoCafeOnKey and not Config.IgnoreKeyLock then
+				local hrp = GetHRP()
+				if hrp and (hrp.Position - Config.CafeSafePos).Magnitude > 18 then
+					FlyToPos(Config.CafeSafePos, Config.FlySpeed * 1.2)
+				end
+			end
+		else
+			Config.HolderStatus = "Không thấy ai cầm (server ẩn túi đồ)"
 		end
 
 		local elapsed = math.floor(os.clock() - Config.SessionStart)
 		local rem = math.max(0, Config.KeyCycleSec - (elapsed % Config.KeyCycleSec))
-		local h = math.floor(rem / 3600)
-		local m = math.floor((rem % 3600) / 60)
-		local s = rem % 60
-
-		local modeTxt = Config.SafeLocked and "SAFE CAFE (ĐỨNG IM)" or (Config.AutoChest and "AUTO CHEST" or "IDLE")
 		StatusBox.Text = string.format(
-			"Key Server: %s\nƯớc lượng ra key: %02d:%02d:%02d  |  %s",
-			Config.ServerKeyStatus,
-			h, m, s,
-			modeTxt
+			"Key Holder: %s\nTimer ước lượng (client): %02d:%02d:%02d\nChế độ: %s",
+			Config.HolderStatus,
+			math.floor(rem / 3600),
+			math.floor((rem % 3600) / 60),
+			rem % 60,
+			Config.AutoChest and "AUTO CHEST ON" or "IDLE"
 		)
 		task.wait(1)
 	end
@@ -424,7 +396,7 @@ end)
 
 task.spawn(function()
 	while ScreenGui.Parent do
-		if Config.AutoChest and not Config.SafeLocked and not Config.Flying then
+		if Config.AutoChest and not Config.Flying then
 			local chest = FindNearestChest()
 			if chest then
 				FlyToPos(chest.Position, Config.FlySpeed)
@@ -436,9 +408,7 @@ end)
 
 task.spawn(function()
 	while ScreenGui.Parent do
-		if Config.ChestESP then
-			RefreshESP()
-		end
+		if Config.ChestESP then RefreshChestESP() end
 		task.wait(2.5)
 	end
 end)
